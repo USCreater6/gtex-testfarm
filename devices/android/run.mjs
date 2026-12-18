@@ -69,7 +69,9 @@ try {
     await (await fieldUnder('Password')).setValue(password);
     const buttons = await driver.$$('//*[@text="Sign in"]');
     await buttons[buttons.length - 1].click();
-    await (await byLabel('Chats')).waitForDisplayed({ timeout: 60_000 });
+    // The app unlocks the account key from the password on the phone itself; on a CI emulator that
+    // alone takes about a minute, so allow three.
+    await (await byLabel('Chats')).waitForDisplayed({ timeout: 180_000 });
   });
   await step('open chat with contact', async () => {
     await (await byLabel('Contacts')).click();
