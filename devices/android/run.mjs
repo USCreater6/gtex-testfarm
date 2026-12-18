@@ -9,7 +9,6 @@ import { appAccounts, env } from '../lib/farm.mjs';
 const slot = Number(process.env.SLOT ?? 0);
 const label = process.env.DEVICE_LABEL ?? `android-${slot}`;
 const out = path.resolve('../../results/devices', label);
-const shotEvery = Number(process.env.SHOT_EVERY ?? 5) * 1000;
 fs.mkdirSync(out, { recursive: true });
 
 const results = [];
@@ -40,11 +39,6 @@ const driver = await remote({
     'appium:newCommandTimeout': 240,
   },
 });
-
-let n = 0;
-const shots = setInterval(() => {
-  driver.saveScreenshot(path.join(out, `live-${String(n++).padStart(4, '0')}.png`)).catch(() => undefined);
-}, shotEvery);
 
 const byText = (t) => driver.$(`//*[@text=${JSON.stringify(t)}]`);
 const byLabel = (l) => driver.$(`~${l}`);
@@ -93,7 +87,6 @@ try {
 } catch {
   failed = true;
 } finally {
-  clearInterval(shots);
   try {
     const video = await driver.stopRecordingScreen();
     fs.writeFileSync(path.join(out, 'video.mp4'), Buffer.from(video, 'base64'));
