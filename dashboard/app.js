@@ -198,7 +198,7 @@
     if (!kinds.length) kinds.push('web');
     const out = [];
     const used = { android: 0, web: 0, iphone: 0 };
-    const sizes = ['36-normal', '36-large', '36-small', '34-normal', '30-normal'];
+    const sizes = ['36-normal', '36-large', '36-small', '34-normal', '33-normal'];
     const webs = ['chrome-desktop', 'chrome-mobile', 'iphone-safari'];
     for (let i = 0; out.length < n && i < 200; i++) {
       const k = kinds[i % kinds.length];
