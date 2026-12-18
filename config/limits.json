@@ -1,0 +1,75 @@
+{
+  "_note": "Your limits. The dashboard Settings page edits this file. Times are India time (IST).",
+  "autoStop": {
+    "errorRate": 0.02,
+    "p95Ms": 3000,
+    "cpuPercent": 85,
+    "memPercent": 85,
+    "eventLoopP99Ms": 1000,
+    "graceSeconds": 15
+  },
+  "pass": {
+    "p95Ms": 1000,
+    "errorRate": 0.01,
+    "loginMs": 2000,
+    "deliveryMs": 1000,
+    "callConnectMs": 3000,
+    "callDropRate": 0.02,
+    "crashes": 0
+  },
+  "quietTime": {
+    "from": "02:00",
+    "to": "05:00",
+    "timeZone": "Asia/Kolkata"
+  },
+  "messageEverySeconds": 5,
+  "sessionSeconds": 120,
+  "profiles": {
+    "smoke": [
+      {
+        "target": 10,
+        "rampSeconds": 20,
+        "holdSeconds": 60
+      }
+    ],
+    "steps": [
+      {
+        "target": 100,
+        "rampSeconds": 60,
+        "holdSeconds": 120
+      },
+      {
+        "target": 1000,
+        "rampSeconds": 120,
+        "holdSeconds": 180
+      },
+      {
+        "target": 5000,
+        "rampSeconds": 300,
+        "holdSeconds": 180
+      },
+      {
+        "target": 10000,
+        "rampSeconds": 300,
+        "holdSeconds": 180
+      },
+      {
+        "target": 15000,
+        "rampSeconds": 300,
+        "holdSeconds": 180
+      }
+    ]
+  },
+  "devices": {
+    "presets": [
+      5,
+      10,
+      20,
+      50,
+      100
+    ],
+    "maxAtOnce": 20,
+    "maxIphoneAtOnce": 5,
+    "screenshotEverySeconds": 5
+  }
+}

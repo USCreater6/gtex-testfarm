@@ -1,0 +1,62 @@
+# Firebase Test Lab "Robo" crawl of the newest test APK on Google's real and virtual Android phones.
+# Spark (free) plan limit: 10 virtual-device and 5 physical-device test runs per day.
+# Robo taps through the app by itself after signing in with a seeded test account.
+name: Test Lab Robo
+
+on:
+  workflow_dispatch:
+    inputs:
+      physical:
+        description: Also one real phone (uses 1 of the 5 free physical runs a day)
+        type: boolean
+        default: false
+      reason:
+        default: manual
+
+env:
+  BUCKET: gtex-testfarm
+  R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+
+jobs:
+  robo:
+    runs-on: ubuntu-latest
+    if: ${{ vars.FIREBASE_PROJECT != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the newest test APK
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          aws s3 cp "s3://$BUCKET/builds/android/latest.json" latest.json --endpoint-url "$R2_ENDPOINT"
+          KEY="$(node -p 'require("./latest.json").key')"
+          aws s3 cp "s3://$BUCKET/$KEY" gtex-test.apk --endpoint-url "$R2_ENDPOINT"
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SA_KEY }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Robo on virtual phones (latest Android first)
+        env:
+          TEST_USER: ${{ vars.ROBO_USERNAME }}
+          TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
+        run: |
+          gcloud config set project "${{ vars.FIREBASE_PROJECT }}"
+          DIRECTIVES=""
+          if [ -n "$TEST_USER" ]; then
+            DIRECTIVES="--robo-directives=text:username=$TEST_USER,text:password=$TEST_PASSWORD"
+          fi
+          gcloud firebase test android run --type robo --app gtex-test.apk --timeout 5m $DIRECTIVES \
+            --device model=MediumPhone.arm,version=35 \
+            --device model=SmallPhone.arm,version=34 \
+            --results-dir "robo-${{ github.run_id }}" | tee robo.txt
+      - name: Robo on one real phone
+        if: inputs.physical
+        run: |
+          gcloud firebase test android run --type robo --app gtex-test.apk --timeout 5m \
+            --device model=oriole,version=33 --results-dir "robo-real-${{ github.run_id }}" | tee -a robo.txt
+      - name: Summary
+        if: always()
+        run: |
+          echo '## Test Lab Robo' >> "$GITHUB_STEP_SUMMARY"
+          grep -E 'Passed|Failed|Inconclusive|Test results|console.firebase' robo.txt >> "$GITHUB_STEP_SUMMARY" || true

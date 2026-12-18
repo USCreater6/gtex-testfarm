@@ -1,0 +1,10 @@
+{
+  "name": "gtex-testfarm-dashboard",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "22.x" },
+  "dependencies": {
+    "@aws-sdk/client-ec2": "3.712.0",
+    "@aws-sdk/client-s3": "3.712.0"
+  }
+}
