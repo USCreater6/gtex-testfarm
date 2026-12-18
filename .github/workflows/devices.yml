@@ -143,7 +143,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Android emulator
+        id: emu
         if: matrix.kind == 'android'
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         env:
           APK_PATH: gtex-test.apk
@@ -155,6 +157,24 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: bash devices/android/ci.sh
+
+      - name: Retry once (emulator setup failed) - Android emulator
+        if: matrix.kind == 'android' && steps.emu.outcome == 'failure' && hashFiles(format('results/devices/{0}/**/*.json', matrix.label)) == ''
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APK_PATH: gtex-test.apk
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash devices/android/ci.sh
+
+      - name: Android run failed
+        if: matrix.kind == 'android' && steps.emu.outcome == 'failure' && hashFiles(format('results/devices/{0}/**/*.json', matrix.label)) != ''
+        run: exit 1
 
       - name: Save this device's results to R2
         if: always()

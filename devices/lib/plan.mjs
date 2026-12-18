@@ -12,8 +12,8 @@ const androids = [
   { api: 36, profile: 'pixel_7_pro', size: 'large' },
   { api: 36, profile: 'Nexus 4', size: 'small' },
   { api: 34, profile: 'pixel_6', size: 'normal' },
-  // Android 11 (API 30) is left out: the GTex APK is ARM-only, and the API 30 x86 emulator can't open it.
-  { api: 33, profile: 'pixel_4', size: 'normal' },
+  // The GTex APK is ARM-only. Only the API 34+ x86 emulators can run ARM apps, so older Androids are left out.
+  { api: 35, profile: 'pixel_4', size: 'normal' },
 ];
 const webs = ['chrome-desktop', 'chrome-mobile', 'iphone-safari'];
 const kinds = [];
