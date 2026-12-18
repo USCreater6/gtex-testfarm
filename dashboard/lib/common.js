@@ -4,8 +4,8 @@
 // Vercel environment variables (Settings → Environment Variables):
 //   DASHBOARD_KEY            your own passcode for this dashboard (second lock after Vercel sign-in)
 //   TEST_API_URL, TEST_KEY   the test server and its test key (never the live server)
-//   GITHUB_TOKEN             fine-grained token: Actions read/write + Contents read/write on the farm repo,
-//                            Actions read/write on GM1 (for the seed workflow)
+//   GITHUB_TOKEN             fine-grained token, farm repo only: Actions read/write + Contents read/write
+//   GM1_TOKEN                fine-grained token, GM1 only: Actions read/write (starts the seed workflow)
 //   FARM_REPO                e.g. YourName/gtex-testfarm
 //   GM1_REPO                 e.g. USCreater6/GM1
 //   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY   Cloudflare R2 key for bucket gtex-testfarm
@@ -66,12 +66,18 @@ export async function health() {
   }
 }
 
+// Two tokens, so the dashboard can never change GM1 code: GM1_TOKEN only starts the GM1 seed workflow.
+function tokenFor(path) {
+  const gm1 = (process.env.GM1_REPO ?? '').toLowerCase();
+  return gm1 && path.toLowerCase().startsWith(`/repos/${gm1}/`) ? process.env.GM1_TOKEN : process.env.GITHUB_TOKEN;
+}
+
 export async function github(path, init = {}) {
   const r = await fetch(`https://api.github.com${path}`, {
     ...init,
     headers: {
       accept: 'application/vnd.github+json',
-      authorization: `Bearer ${process.env.GITHUB_TOKEN ?? ''}`,
+      authorization: `Bearer ${tokenFor(path) ?? ''}`,
       'x-github-api-version': '2022-11-28',
       'content-type': 'application/json',
       ...(init.headers ?? {}),
