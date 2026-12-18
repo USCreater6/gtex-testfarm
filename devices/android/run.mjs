@@ -9,7 +9,6 @@ import { appAccounts, env } from '../lib/farm.mjs';
 const slot = Number(process.env.SLOT ?? 0);
 const label = process.env.DEVICE_LABEL ?? `android-${slot}`;
 const out = path.resolve('../../results/devices', label);
-const shotEvery = Number(process.env.SHOT_EVERY ?? 5) * 1000;
 fs.mkdirSync(out, { recursive: true });
 
 const results = [];
@@ -19,7 +18,21 @@ const step = async (name, fn) => {
     await fn();
     results.push({ name, ok: true, ms: Date.now() - t0 });
   } catch (e) {
-    results.push({ name, ok: false, ms: Date.now() - t0, error: String(e?.message ?? e).slice(0, 300) });
+    // What the screen said when the step failed (visible texts and labels only), for the job log and report.
+    const screen = await driver
+      .getPageSource()
+      .then((x) =>
+        x
+          .split('<')
+          // Never typed fields: a password must not reach the log.
+          .filter((n) => !/^android\.widget\.EditText|password="true"/.test(n))
+          .flatMap((n) => [...n.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map((m) => m[1]))
+          .filter(Boolean)
+          .slice(0, 40),
+      )
+      .catch(() => []);
+    console.log(`Step "${name}" failed. Screen showed: ${JSON.stringify(screen)}`);
+    results.push({ name, ok: false, ms: Date.now() - t0, error: String(e?.message ?? e).slice(0, 300), screen });
     throw e;
   }
 };
@@ -41,11 +54,6 @@ const driver = await remote({
   },
 });
 
-let n = 0;
-const shots = setInterval(() => {
-  driver.saveScreenshot(path.join(out, `live-${String(n++).padStart(4, '0')}.png`)).catch(() => undefined);
-}, shotEvery);
-
 const byText = (t) => driver.$(`//*[@text=${JSON.stringify(t)}]`);
 const byLabel = (l) => driver.$(`~${l}`);
 const fieldUnder = (labelText) =>
@@ -61,7 +69,9 @@ try {
     await (await fieldUnder('Password')).setValue(password);
     const buttons = await driver.$$('//*[@text="Sign in"]');
     await buttons[buttons.length - 1].click();
-    await (await byLabel('Chats')).waitForDisplayed({ timeout: 60_000 });
+    // The app unlocks the account key from the password on the phone itself; on a CI emulator that
+    // alone takes about a minute, so allow three.
+    await (await byLabel('Chats')).waitForDisplayed({ timeout: 180_000 });
   });
   await step('open chat with contact', async () => {
     await (await byLabel('Contacts')).click();
@@ -93,7 +103,6 @@ try {
 } catch {
   failed = true;
 } finally {
-  clearInterval(shots);
   try {
     const video = await driver.stopRecordingScreen();
     fs.writeFileSync(path.join(out, 'video.mp4'), Buffer.from(video, 'base64'));

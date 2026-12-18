@@ -23,6 +23,7 @@ test('panic PIN wipes this browser only (test account)', async ({ page }, info) 
   await page.getByPlaceholder('Panic PIN').fill('482913');
   await page.getByPlaceholder('Type it again').fill('482913');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const panicBefore = await page.evaluate(() => localStorage.getItem('gtex.panic'));
   await page.getByRole('button', { name: 'Lock now' }).click();
 
   writes.length = 0;
@@ -32,12 +33,15 @@ test('panic PIN wipes this browser only (test account)', async ({ page }, info) 
 
   // 1. Nothing was sent to the server during the wipe.
   expect(writes.filter((w) => !w.includes('/auth/pow'))).toEqual([]);
-  // 2. Local data is gone.
+  // 2. Local data is gone. The app always keeps one panic record, a fresh decoy after a wipe,
+  // so storage never shows whether a panic PIN was set. It must not be the old PIN's record.
   const left = await page.evaluate(async () => ({
-    keys: Object.keys(localStorage).filter((k) => k.startsWith('gtex')),
+    keys: Object.keys(localStorage).filter((k) => k.startsWith('gtex') && k !== 'gtex.panic'),
+    panic: localStorage.getItem('gtex.panic'),
     dbs: (await indexedDB.databases?.())?.map((d) => d.name) ?? [],
   }));
   expect(left.keys).toEqual([]);
+  expect(left.panic).not.toEqual(panicBefore);
   info.annotations.push({ type: 'panic', description: JSON.stringify(left) });
   // 3. The account still exists on the server.
   expect(await accountExists(me.username)).toBe(true);

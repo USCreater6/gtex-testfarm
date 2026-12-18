@@ -223,13 +223,13 @@
       .join('');
     loadShots();
     if (pick) {
-      $('live').innerHTML = `<div class="fr"><img alt="${esc(pick)}" id="bigshot"></div><div style="display:flex;flex-direction:column;gap:14px"><div><p class="mut sm">Newest screen, every 5 s while it runs</p><h2 style="font-size:22px;margin-top:4px">${esc(pick)}</h2></div></div>`;
+      $('live').innerHTML = `<div class="fr"><img alt="" id="bigshot"></div><div style="display:flex;flex-direction:column;gap:14px"><div><p class="mut sm">Newest screen, every second while a phone run is on</p><h2 style="font-size:22px;margin-top:4px">${esc(pick)}</h2></div></div>`;
       loadImg($('bigshot'), `/api/live?label=${encodeURIComponent(pick)}`);
     }
   }
   async function loadImg(img, url) {
     try {
-      const r = await fetch(url, { headers: { 'x-dash-key': KEY } });
+      const r = await fetch(url, { headers: { 'x-dash-key': KEY }, cache: 'no-store' });
       if (!r.ok) return;
       const old = img.src;
       img.src = URL.createObjectURL(await r.blob());
@@ -237,9 +237,20 @@
     } catch {}
   }
   function loadShots() {
-    if (mode === 'm') return;
-    document.querySelectorAll('#wall img[data-src]').forEach((img) => loadImg(img, img.dataset.src));
+    if (mode !== 'm') document.querySelectorAll('#wall img[data-src]').forEach((img) => loadImg(img, img.dataset.src));
+    if (pick && $('bigshot')) loadImg($('bigshot'), `/api/live?label=${encodeURIComponent(pick)}`);
   }
+  // Screens: every second while a phone run is on (every 3 s for more than 6 phones, to stay inside
+  // Vercel's free function calls), every 30 s otherwise. Only the pictures reload, not the grid.
+  let lastShot = 0;
+  const phoneRunOn = () => Array.isArray(S?.running) && S.running.some((r) => r.name === 'Device run');
+  setInterval(() => {
+    if ($('app').hidden || document.hidden || location.hash !== '#phones') return;
+    const every = phoneRunOn() ? (labels.length > 6 ? 3000 : 1000) : 30000;
+    if (Date.now() - lastShot < every) return;
+    lastShot = Date.now();
+    loadShots();
+  }, 1000);
   $('minus').onclick = () => {
     n = Math.max(1, n - 1);
     phones();
@@ -324,6 +335,7 @@
     $('rep').textContent = 'Loading…';
     try {
       const r = await api(`/api/report?id=${tr.dataset.id}&kind=${tr.dataset.kind}`);
+      showVideos(tr.dataset.kind === 'devices' ? tr.dataset.id : null);
       $('rep').textContent =
         tr.dataset.kind === 'devices'
           ? [`${r.result.toUpperCase()}: ${r.passed}/${r.passed + r.failed} phones passed`, ...r.features.map((f) => `${f.fail ? 'FAIL' : 'ok  '}  ${f.feature}${f.devices.length ? '  (' + f.devices.join(', ') + ')' : ''}`), ...r.checks.map((c) => `${c.ok ? 'ok  ' : 'FAIL'}  ${c.check}: ${c.value ?? 'n/a'}`)].join('\n')
@@ -341,6 +353,22 @@
       $('rep').textContent = err.message;
     }
   };
+
+  // ---- replays: screen recordings of a phone run ----
+  async function showVideos(id) {
+    const box = $('vids');
+    box.innerHTML = '';
+    if (!id) return;
+    box.innerHTML = '<p class="mut sm">Loading recordings…</p>';
+    try {
+      const { videos } = await api(`/api/videos?id=${encodeURIComponent(id)}`);
+      box.innerHTML = videos.length
+        ? videos.map((v) => `<figure class="vid"><video controls preload="metadata" src="${esc(v.url)}" type="${esc(v.type)}"></video><figcaption class="sm"><b>${esc(v.device)}</b> · ${esc(v.test)}</figcaption></figure>`).join('')
+        : '<p class="mut sm">No recordings for this run.</p>';
+    } catch (err) {
+      box.innerHTML = `<p class="mut sm">${esc(err.message)}</p>`;
+    }
+  }
 
   // ---- features ----
   async function loadFeatures() {
@@ -413,9 +441,6 @@
   }
   setInterval(() => {
     if (!$('app').hidden && !document.hidden) refresh();
-  }, 5000);
-  setInterval(() => {
-    if (!$('app').hidden && !document.hidden && location.hash === '#phones') phones();
   }, 5000);
   KEY ? start() : lock('');
 })();

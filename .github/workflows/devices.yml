@@ -40,11 +40,11 @@ env:
   TEST_KEY: ${{ secrets.TEST_KEY }}
   TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
   APP_PREFIX: ${{ vars.APP_PREFIX || 'tp' }}
-  SHOT_EVERY: '5'
+  SHOT_EVERY: '1'
 
 jobs:
   plan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.p.outputs.matrix }}
     steps:
@@ -62,6 +62,8 @@ jobs:
           S="$(curl -fsS -H "x-gtex-test-key: $TEST_KEY" "$TEST_API_URL/test/status")"
           echo "$S"
           if echo "$S" | grep -q '"killed":true'; then echo "::error::Kill switch is on"; exit 1; fi
+      - name: Free the test accounts' device slots (keeps each one's first device)
+        run: node devices/lib/free-devices.mjs
       - id: p
         run: echo "matrix=$(node devices/lib/plan.mjs '${{ inputs.count }}' '${{ inputs.web && 1 || 0 }}' '${{ inputs.android && 1 || 0 }}' '${{ inputs.iphone && 1 || 0 }}')" >> "$GITHUB_OUTPUT"
 
@@ -132,7 +134,7 @@ jobs:
         if: matrix.kind == 'android'
         run: |
           npm install -g appium@2.13.1
-          appium driver install uiautomator2
+          appium driver install uiautomator2@3.10.0
           cd devices/android && npm install --no-audit --no-fund
       - name: Enable KVM
         if: matrix.kind == 'android'
@@ -160,7 +162,7 @@ jobs:
           D="results/devices/$DEVICE_LABEL"
           mkdir -p "$D"
           aws s3 cp "$D" "s3://$BUCKET/devices/${{ github.run_id }}/$DEVICE_LABEL/" --recursive --endpoint-url "$R2_ENDPOINT" --only-show-errors \
-            --exclude '*' --include '*.json' --include '*.mp4' --include '*.webm' --include 'live-*.png' || true
+            --exclude '*' --include '*.json' --include '*.mp4' --include '*.webm' || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -172,7 +174,7 @@ jobs:
   summary:
     needs: [plan, device]
     if: always() && needs.plan.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -191,12 +193,17 @@ jobs:
           aws s3 cp "s3://$BUCKET/runs/index.json" index.json --endpoint-url "$R2_ENDPOINT" 2>/dev/null || echo '[]' > index.json
           node scripts/run-index.mjs index.json results/devices/summary.json "${{ inputs.reason }}" "${{ github.run_id }}" devices
           aws s3 cp index.json "s3://$BUCKET/runs/index.json" --endpoint-url "$R2_ENDPOINT" --content-type application/json
+      - name: Test user numbers for the admin desk
+        if: always()
+        run: |
+          node scripts/summary.mjs index.json summary.json || exit 0
+          aws s3 cp summary.json "s3://$BUCKET/state/summary.json" --endpoint-url "$R2_ENDPOINT" --content-type application/json
 
   stop-server:
     # Test server on demand: stop it after the run unless another farm run is waiting.
     needs: [plan, device, summary]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Stop the test server
