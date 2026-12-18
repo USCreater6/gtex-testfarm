@@ -21,6 +21,8 @@ for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4723/status >/dev/null 2>&1 
 SHOTS=$!
 LABEL="$DEVICE_LABEL" DIR="$OUT" ../lib/live-upload.sh &
 LIVE=$!
+# Hide system "isn't responding" pop-ups from the slow emulator (they cover the app being tested).
+adb shell settings put global hide_error_dialogs 1 >/dev/null 2>&1 || true
 set +e
 node run.mjs
 CODE=$?
