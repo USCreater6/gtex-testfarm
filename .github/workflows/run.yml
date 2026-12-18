@@ -38,7 +38,7 @@ env:
 
 jobs:
   gate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
       app_version: ${{ steps.plan.outputs.app_version }}
@@ -92,7 +92,7 @@ jobs:
 
   load:
     needs: gate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -158,7 +158,7 @@ jobs:
   report:
     needs: [gate, load]
     if: always() && needs.gate.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -190,7 +190,7 @@ jobs:
     # Test server on demand: stop it after the run unless another farm run is waiting.
     needs: [gate, load, report]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Stop the test server

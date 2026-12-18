@@ -44,7 +44,7 @@ env:
 
 jobs:
   plan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.p.outputs.matrix }}
     steps:
@@ -132,7 +132,7 @@ jobs:
         if: matrix.kind == 'android'
         run: |
           npm install -g appium@2.13.1
-          appium driver install uiautomator2
+          appium driver install uiautomator2@3.10.0
           cd devices/android && npm install --no-audit --no-fund
       - name: Enable KVM
         if: matrix.kind == 'android'
@@ -172,7 +172,7 @@ jobs:
   summary:
     needs: [plan, device]
     if: always() && needs.plan.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -196,7 +196,7 @@ jobs:
     # Test server on demand: stop it after the run unless another farm run is waiting.
     needs: [plan, device, summary]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Stop the test server

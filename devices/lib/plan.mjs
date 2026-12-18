@@ -34,10 +34,10 @@ for (let slot = 0; include.length < n; slot++) {
   const i = used[kind]++;
   if (kind === 'android') {
     const a = androids[i % androids.length];
-    include.push({ slot: include.length, kind, label: `android-${a.api}-${a.size}-${i}`, api: a.api, profile: a.profile, runner: 'ubuntu-latest' });
+    include.push({ slot: include.length, kind, label: `android-${a.api}-${a.size}-${i}`, api: a.api, profile: a.profile, runner: 'ubuntu-24.04' });
   } else if (kind === 'web') {
     const p = webs[i % webs.length];
-    include.push({ slot: include.length, kind, label: `web-${p}-${i}`, project: p, runner: 'ubuntu-latest' });
+    include.push({ slot: include.length, kind, label: `web-${p}-${i}`, project: p, runner: 'ubuntu-24.04' });
   } else {
     include.push({ slot: include.length, kind, label: `iphone-sim-${i}`, model: 'iPhone 15', runner: 'macos-latest' });
   }

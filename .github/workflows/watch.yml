@@ -27,7 +27,7 @@ jobs:
   watch:
     # Off until the repository variable FARM_ON is set to true (after setup).
     if: vars.FARM_ON == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Look for new versions
