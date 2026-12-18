@@ -18,7 +18,21 @@ const step = async (name, fn) => {
     await fn();
     results.push({ name, ok: true, ms: Date.now() - t0 });
   } catch (e) {
-    results.push({ name, ok: false, ms: Date.now() - t0, error: String(e?.message ?? e).slice(0, 300) });
+    // What the screen said when the step failed (visible texts and labels only), for the job log and report.
+    const screen = await driver
+      .getPageSource()
+      .then((x) =>
+        x
+          .split('<')
+          // Never typed fields: a password must not reach the log.
+          .filter((n) => !/^android\.widget\.EditText|password="true"/.test(n))
+          .flatMap((n) => [...n.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map((m) => m[1]))
+          .filter(Boolean)
+          .slice(0, 40),
+      )
+      .catch(() => []);
+    console.log(`Step "${name}" failed. Screen showed: ${JSON.stringify(screen)}`);
+    results.push({ name, ok: false, ms: Date.now() - t0, error: String(e?.message ?? e).slice(0, 300), screen });
     throw e;
   }
 };
