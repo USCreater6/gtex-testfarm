@@ -189,7 +189,7 @@
 
   // ---- phones ----
   const MAX = 20;
-  let n = 5;
+  let n = 20;
   let pick = null;
   let mode = '';
   let labels = [];
@@ -198,7 +198,7 @@
     if (!kinds.length) kinds.push('web');
     const out = [];
     const used = { android: 0, web: 0, iphone: 0 };
-    const sizes = ['36-normal', '36-large', '36-small', '34-normal', '30-normal'];
+    const sizes = ['36-normal', '36-large', '36-small', '34-normal', '35-normal'];
     const webs = ['chrome-desktop', 'chrome-mobile', 'iphone-safari'];
     for (let i = 0; out.length < n && i < 200; i++) {
       const k = kinds[i % kinds.length];
@@ -230,6 +230,7 @@
   async function loadImg(img, url) {
     try {
       const r = await fetch(url, { headers: { 'x-dash-key': KEY }, cache: 'no-store' });
+      img.parentElement?.classList.toggle('none', !r.ok);
       if (!r.ok) return;
       const old = img.src;
       img.src = URL.createObjectURL(await r.blob());

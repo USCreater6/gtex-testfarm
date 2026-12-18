@@ -12,7 +12,8 @@ const androids = [
   { api: 36, profile: 'pixel_7_pro', size: 'large' },
   { api: 36, profile: 'Nexus 4', size: 'small' },
   { api: 34, profile: 'pixel_6', size: 'normal' },
-  { api: 30, profile: 'pixel_4', size: 'normal' },
+  // The GTex APK is ARM-only. Only the API 34+ x86 emulators can run ARM apps, so older Androids are left out.
+  { api: 35, profile: 'pixel_4', size: 'normal' },
 ];
 const webs = ['chrome-desktop', 'chrome-mobile', 'iphone-safari'];
 const kinds = [];
@@ -39,7 +40,8 @@ for (let slot = 0; include.length < n; slot++) {
     const p = webs[i % webs.length];
     include.push({ slot: include.length, kind, label: `web-${p}-${i}`, project: p, runner: 'ubuntu-24.04' });
   } else {
-    include.push({ slot: include.length, kind, label: `iphone-sim-${i}`, model: 'iPhone 15', runner: 'macos-latest' });
+    // GitHub's Apple-chip Mac pool is often busy, so every second iPhone uses the Intel Mac pool instead.
+    include.push({ slot: include.length, kind, label: `iphone-sim-${i}`, model: 'iPhone 15', runner: i % 2 ? 'macos-15-intel' : 'macos-latest' });
   }
 }
 console.log(JSON.stringify({ include }));

@@ -15,15 +15,25 @@ export function env() {
 
 export async function testApi(path, body, token) {
   const { api, key } = env();
-  const res = await fetch(api + path, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: { 'content-type': 'application/json', 'x-gtex-test-key': key, ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  const json = text ? JSON.parse(text) : {};
-  if (!res.ok) throw new Error(`${path} ${res.status} ${text.slice(0, 200)}`);
-  return json;
+  // 20 phones start at the same moment, so a busy test server can answer 5xx once. Try 3 times.
+  for (let attempt = 1; ; attempt++) {
+    let res;
+    try {
+      res = await fetch(api + path, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: { 'content-type': 'application/json', 'x-gtex-test-key': key, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch (e) {
+      if (attempt < 3) { await new Promise((r) => setTimeout(r, attempt * 3000)); continue; }
+      throw e;
+    }
+    const text = await res.text();
+    if (res.status >= 500 && attempt < 3) { await new Promise((r) => setTimeout(r, attempt * 3000)); continue; }
+    const json = text ? JSON.parse(text) : {};
+    if (!res.ok) throw new Error(`${path} ${res.status} ${text.slice(0, 200)}`);
+    return json;
+  }
 }
 
 /** Plain API call as a test user (normal routes; the test key keeps rate limits from blocking the farm). */
@@ -45,7 +55,8 @@ export async function userApi(path, body, token, method) {
  */
 export async function appAccounts(count) {
   const { prefix } = env();
-  const { sessions } = await testApi('/test/sessions', { prefix, offset: 0, limit: 500 });
+  // Ask only for what this device needs (each account has at most 5 devices), not 500 fresh tokens.
+  const { sessions } = await testApi('/test/sessions', { prefix, offset: 0, limit: Math.min(500, count * 5 + 10) });
   const seen = new Map();
   for (const s of sessions) if (!seen.has(s.username)) seen.set(s.username, s);
   const list = [...seen.values()].slice(0, count);

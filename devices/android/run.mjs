@@ -45,12 +45,17 @@ const driver = await remote({
   hostname: '127.0.0.1',
   port: 4723,
   logLevel: 'warn',
+  connectionRetryTimeout: 300000,
   capabilities: {
     platformName: 'Android',
     'appium:automationName': 'UiAutomator2',
     'appium:app': path.resolve(process.env.APK_PATH ?? 'gtex-test.apk'),
     'appium:autoGrantPermissions': true,
     'appium:newCommandTimeout': 240,
+    // Older Android versions on the slow software emulator need more than the default 20 s to open the app.
+    'appium:appWaitDuration': 120000,
+    'appium:uiautomator2ServerLaunchTimeout': 120000,
+    'appium:adbExecTimeout': 60000,
   },
 });
 
@@ -62,7 +67,17 @@ const fieldUnder = (labelText) =>
 let failed = false;
 try {
   await driver.startRecordingScreen({ timeLimit: 600 });
-  await step('open app', async () => (await byText('Sign in')).waitForDisplayed({ timeout: 90_000 }));
+  await step('open app', async () => {
+    // A slow emulator can show "<system app> isn't responding" over our app; tap Wait and keep going.
+    const end = Date.now() + 120_000;
+    while (Date.now() < end) {
+      if (await (await byText('Sign in')).isDisplayed().catch(() => false)) return;
+      const wait = await byText('Wait');
+      if (await wait.isDisplayed().catch(() => false)) await wait.click().catch(() => undefined);
+      await driver.pause(2000);
+    }
+    throw new Error('The Sign in screen did not show');
+  });
   await step('password sign-in', async () => {
     await (await byText('Sign in')).click();
     await (await fieldUnder('Username')).setValue(me.username);
