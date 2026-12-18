@@ -116,6 +116,7 @@ jobs:
           PLATFORM: web
           K6_CLOUD_TOKEN: ${{ secrets.K6_CLOUD_TOKEN }}
           CLOUD_STACK_ID: ${{ vars.K6_CLOUD_STACK_ID }}
+          RUN_KIND: ${{ inputs.kind }}
           CLOUD_PROJECT_ID: ${{ vars.K6_CLOUD_PROJECT_ID }}
         run: |
           # Grafana Cloud k6 (optional): newer k6 needs the stack ID; the project ID picks where runs land.
@@ -124,7 +125,8 @@ jobs:
           mkdir -p results
           ulimit -n 65535 || true
           OUT=""
-          if [ -n "$K6_CLOUD_TOKEN" ] && [ "$SHARD" = 0 ]; then OUT="--out cloud"; fi
+          # Grafana Cloud k6 free plan has a small monthly VUh allowance, so only smoke runs stream there.
+          if [ -n "$K6_CLOUD_TOKEN" ] && [ "$SHARD" = 0 ] && [ "$RUN_KIND" = smoke ]; then OUT="--out cloud"; fi
           k6 run --address 127.0.0.1:6565 $OUT k6/load.js > results/k6.log 2>&1 &
           K6=$!
           node watchdog/watchdog.mjs &
