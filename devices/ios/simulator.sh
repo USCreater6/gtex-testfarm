@@ -29,7 +29,13 @@ xcrun simctl bootstatus "$UDID" -b
 
 xcrun simctl io "$UDID" recordVideo --codec=h264 "$OUT/video.mp4" &
 REC=$!
-xcrun simctl openurl "$UDID" "$WEB_URL"
+# Safari's first start on a fresh simulator can time out, so try a few times before giving up.
+for try in 1 2 3 4 5; do
+  if xcrun simctl openurl "$UDID" "$WEB_URL"; then break; fi
+  echo "Safari did not open yet (try $try), waiting"
+  [ "$try" = 5 ] && { echo "Safari never opened"; kill -INT "$REC" || true; exit 1; }
+  sleep 15
+done
 
 i=0
 end=$((SECONDS + SECONDS_TO_RUN))
