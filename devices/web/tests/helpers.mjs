@@ -32,8 +32,11 @@ export async function signIn(page, username) {
   await expect(page.getByRole('navigation', { name: 'Main' }).or(page.getByRole('navigation', { name: 'Tabs' }))).toBeVisible({ timeout: 30_000 });
 }
 
+/** Desktop has a Settings button in the side rail; phones have "Me" in the bottom tabs instead. */
 export async function openSettings(page) {
-  await page.getByRole('button', { name: 'Settings' }).first().click();
+  const rail = page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings', exact: true });
+  if (await rail.isVisible().catch(() => false)) return rail.click();
+  await page.getByRole('navigation', { name: 'Tabs' }).getByRole('button', { name: 'Me', exact: true }).click();
 }
 
 /** Opens the chat with the first contact (the seed pairs each account with one contact). */

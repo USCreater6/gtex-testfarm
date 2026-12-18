@@ -12,8 +12,18 @@ OUT="$(pwd)/../../results/devices/${LABEL}"
 mkdir -p "$OUT"
 
 DEVICE_NAME="${IPHONE_MODEL:-iPhone 15}"
-UDID="$(xcrun simctl list devices available | grep -m1 "${DEVICE_NAME} (" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')"
-if [ -z "$UDID" ]; then echo "No simulator named ${DEVICE_NAME}"; xcrun simctl list devices available; exit 1; fi
+# Each Xcode on GitHub's macOS image ships its own iPhone models. Use the asked model if it is there,
+# otherwise the newest iPhone the image has, so a new runner image never fails the run.
+pick() { xcrun simctl list devices available | grep -E "$1" | tail -n 1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/' || true; }
+UDID="$(pick "^ +${DEVICE_NAME} \\(")"
+if [ -z "$UDID" ]; then
+  UDID="$(pick '^ +iPhone [0-9]+ \(')"
+  [ -n "$UDID" ] || UDID="$(pick '^ +iPhone')"
+  DEVICE_NAME="$(xcrun simctl list devices available | grep "$UDID" | sed -E 's/^ +(.*) \([0-9A-F-]{36}\).*/\1/' || true)"
+  echo "No ${IPHONE_MODEL:-iPhone 15} here, using ${DEVICE_NAME:-unknown}"
+fi
+if [ -z "$UDID" ]; then echo "No iPhone simulator on this runner"; xcrun simctl list devices available || true; exit 1; fi
+echo "iPhone: ${DEVICE_NAME} (${UDID})"
 xcrun simctl boot "$UDID" || true
 xcrun simctl bootstatus "$UDID" -b
 

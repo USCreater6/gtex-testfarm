@@ -189,7 +189,7 @@
 
   // ---- phones ----
   const MAX = 20;
-  let n = 5;
+  let n = 20;
   let pick = null;
   let mode = '';
   let labels = [];
@@ -230,6 +230,7 @@
   async function loadImg(img, url) {
     try {
       const r = await fetch(url, { headers: { 'x-dash-key': KEY }, cache: 'no-store' });
+      img.parentElement?.classList.toggle('none', !r.ok);
       if (!r.ok) return;
       const old = img.src;
       img.src = URL.createObjectURL(await r.blob());

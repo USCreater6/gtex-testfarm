@@ -50,11 +50,11 @@ jobs:
             aws s3 cp seen.txt "s3://$BUCKET/state/seen.txt" --endpoint-url "$R2_ENDPOINT"
             echo "new=1" >> "$GITHUB_OUTPUT"
           fi
-      - name: New version, start smoke + 5 devices
+      - name: New version, start smoke + 20 devices
         if: steps.seen.outputs.new == '1'
         run: |
           gh workflow run run.yml -R "$GITHUB_REPOSITORY" -f kind=smoke -f reason="new version"
-          gh workflow run devices.yml -R "$GITHUB_REPOSITORY" -f count=5 -f reason="new version"
+          gh workflow run devices.yml -R "$GITHUB_REPOSITORY" -f count=20 -f reason="new version"
       - name: Queued heavy run at quiet time
         run: |
           node scripts/quiet-time.mjs || { echo "Not quiet time"; exit 0; }
