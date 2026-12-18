@@ -100,6 +100,6 @@ Secrets: `TEST_API_URL`, `TEST_KEY`, `TEST_PASSWORD`, `R2_ACCOUNT_ID`, `R2_ACCES
 optional `MEDIA_R2_ACCESS_KEY_ID`, `MEDIA_R2_SECRET_ACCESS_KEY` (read-only key for gtex-media, for the new-APK watch),
 optional `K6_CLOUD_TOKEN`, optional `FIREBASE_SA_KEY`.
 
-Variables: `FARM_ON` = `true` turns on the 30-minute watch. Optional `FIREBASE_PROJECT`, `ROBO_USERNAME`, `MEDIA_BUCKET`, `APP_PREFIX`.
+Variables: `FARM_ON` = `true` turns on the 30-minute watch. Optional `FIREBASE_PROJECT`, `K6_CLOUD_STACK_ID`, `K6_CLOUD_PROJECT_ID`, `ROBO_USERNAME`, `MEDIA_BUCKET`, `APP_PREFIX`.
 
 The test server is started by each run and stopped after it, unless another farm run is waiting (`scripts/server.sh`).

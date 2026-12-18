@@ -115,7 +115,12 @@ jobs:
           APP_VERSION: ${{ needs.gate.outputs.app_version }}
           PLATFORM: web
           K6_CLOUD_TOKEN: ${{ secrets.K6_CLOUD_TOKEN }}
+          CLOUD_STACK_ID: ${{ vars.K6_CLOUD_STACK_ID }}
+          CLOUD_PROJECT_ID: ${{ vars.K6_CLOUD_PROJECT_ID }}
         run: |
+          # Grafana Cloud k6 (optional): newer k6 needs the stack ID; the project ID picks where runs land.
+          if [ -n "$CLOUD_STACK_ID" ]; then export K6_CLOUD_STACK_ID="$CLOUD_STACK_ID"; fi
+          if [ -n "$CLOUD_PROJECT_ID" ]; then export K6_CLOUD_PROJECT_ID="$CLOUD_PROJECT_ID"; fi
           mkdir -p results
           ulimit -n 65535 || true
           OUT=""
