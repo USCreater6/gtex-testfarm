@@ -185,6 +185,18 @@ jobs:
           aws s3 cp "s3://$BUCKET/runs/index.json" index.json --endpoint-url "$R2_ENDPOINT" 2>/dev/null || echo '[]' > index.json
           node scripts/run-index.mjs index.json results/report.json "$REASON" "${{ github.run_id }}"
           aws s3 cp index.json "s3://$BUCKET/runs/index.json" --endpoint-url "$R2_ENDPOINT" --content-type application/json
+      - name: Test user numbers for the admin desk
+        if: always()
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          TEST_API_URL: ${{ secrets.TEST_API_URL }}
+          TEST_KEY: ${{ secrets.TEST_KEY }}
+          APP_PREFIX: ${{ vars.APP_PREFIX || 'tp' }}
+        run: |
+          node scripts/summary.mjs index.json summary.json || exit 0
+          aws s3 cp summary.json "s3://$BUCKET/state/summary.json" --endpoint-url "$R2_ENDPOINT" --content-type application/json
 
   stop-server:
     # Test server on demand: stop it after the run unless another farm run is waiting.
