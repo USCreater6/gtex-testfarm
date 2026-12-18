@@ -1,0 +1,44 @@
+import { expect } from '@playwright/test';
+import { env } from '../../lib/farm.mjs';
+
+/** Screenshot every few seconds while a test runs (the dashboard grid shows the newest one). */
+export function liveShots(page, testInfo, everySec = Number(process.env.SHOT_EVERY ?? 5)) {
+  let n = 0;
+  const id = setInterval(() => {
+    const file = testInfo.outputPath(`live-${String(n++).padStart(4, '0')}.png`);
+    page.screenshot({ path: file }).catch(() => undefined);
+  }, everySec * 1000);
+  return () => clearInterval(id);
+}
+
+/** Times a step and keeps it in the test's results, so the report can check the limits. */
+export async function timed(testInfo, name, fn) {
+  const t0 = Date.now();
+  const out = await fn();
+  testInfo.annotations.push({ type: 'timing', description: `${name}=${Date.now() - t0}` });
+  return out;
+}
+
+export async function signIn(page, username) {
+  const { password } = env();
+  await page.goto('/');
+  const landing = page.locator('button.lp-signin');
+  if (await landing.isVisible().catch(() => false)) await landing.click();
+  const tab = page.getByRole('tab', { name: 'Sign in' });
+  if (await tab.isVisible().catch(() => false)) await tab.click();
+  await page.getByLabel('Username', { exact: true }).fill(username);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('navigation', { name: 'Main' }).or(page.getByRole('navigation', { name: 'Tabs' }))).toBeVisible({ timeout: 30_000 });
+}
+
+export async function openSettings(page) {
+  await page.getByRole('button', { name: 'Settings' }).first().click();
+}
+
+/** Opens the chat with the first contact (the seed pairs each account with one contact). */
+export async function openFirstChat(page) {
+  await page.getByRole('button', { name: 'Contacts' }).locator('visible=true').first().click();
+  await page.getByRole('button', { name: 'Chat', exact: true }).first().click();
+  await expect(page.getByLabel('Message')).toBeVisible();
+}

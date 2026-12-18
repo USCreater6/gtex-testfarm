@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>GTex test farm</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="card" id="gate" hidden>
+ <h2>GTex test farm</h2>
+ <p class="mut sm" style="margin-top:6px">Enter your dashboard passcode.</p>
+ <form id="gateForm"><input id="gateKey" type="password" autocomplete="current-password" aria-label="Dashboard passcode"><button class="pri" type="submit">Open</button></form>
+ <p class="mut sm" id="gateErr"></p>
+</div>
+
+<div class="app" id="app" hidden>
+<aside id="nav"><div class="logo"><i>G</i>Test farm</div></aside>
+<main>
+ <div class="top">
+  <div class="acts">
+   <span class="pill"><span class="dot" id="dot"></span><span id="state">Loading</span></span>
+   <span class="pill" id="quiet">Quiet time</span>
+  </div>
+  <div class="acts">
+   <button class="danger" id="kill">Kill switch</button>
+   <button id="smoke">Run smoke test</button>
+   <button class="pri" id="heavy">Run heavy test</button>
+  </div>
+ </div>
+
+ <div class="view" id="v-overview">
+  <h1 style="margin-bottom:20px" id="ovTitle">Test server</h1>
+  <div class="g g2">
+   <div class="card">
+    <div class="hd"><div><p class="mut sm">Users in the last run</p><div class="big" id="vu">0</div></div><p class="mut sm" id="vuNote"></p></div>
+    <svg class="chart" id="ch" role="img" aria-label="Users and server CPU over the last run"></svg>
+    <div class="stl"><span>100</span><span>1k</span><span>5k</span><span>10k</span><span>15k</span></div>
+   </div>
+   <div class="card">
+    <div class="hd"><h2>Test server</h2><span class="tag" id="srvState">gtex-test</span></div>
+    <div class="meter" id="srv"></div>
+    <div class="chips" style="margin-top:14px">
+     <button data-srv="start">Start</button><button data-srv="stop">Stop</button><button data-srv="reboot">Reboot</button>
+    </div>
+   </div>
+  </div>
+  <div class="g g4" style="margin-top:16px" id="kpis"></div>
+  <div class="card" style="margin-top:16px" id="runningCard" hidden><div class="hd"><h2>Running now</h2></div><div class="log" id="running"></div></div>
+ </div>
+
+ <div class="view" id="v-phones">
+  <h1 style="margin-bottom:6px">Phones</h1>
+  <p class="mut" style="margin-bottom:20px">Up to 20 at once on free GitHub runners, 5 of them iPhone Simulators. Cloud phones come in phase 2.</p>
+  <div class="tool">
+   <div class="acts">
+    <div class="stepper"><button id="minus" aria-label="Fewer phones">−</button><output id="n">5</output><button id="plus" aria-label="More phones">+</button></div>
+    <div class="seg" id="pre"></div>
+   </div>
+   <div class="acts">
+    <label class="sm"><input type="checkbox" id="k-android" checked> Android</label>
+    <label class="sm"><input type="checkbox" id="k-web" checked> Web</label>
+    <label class="sm"><input type="checkbox" id="k-iphone" checked> iPhone</label>
+    <div class="seg" id="vw"><button class="on" data-v="">Grid</button><button data-v="c">Merged</button><button data-v="m">Minimised</button></div>
+    <button class="pri" id="runDevices">Run on phones</button>
+   </div>
+  </div>
+  <div class="card"><div class="wall" id="wall"></div></div>
+  <div class="card" style="margin-top:16px"><div class="live" id="live"><p class="mut sm empty">Pick a phone to see it large.</p></div></div>
+  <div class="g g3" style="margin-top:16px">
+   <div class="card tpl"><h3>Test Lab Robo</h3><p class="mut sm">Google taps through the app on 2 virtual phones. Free: 10 a day.</p><button id="robo">Run Robo</button></div>
+   <div class="card tpl"><h3>Test accounts</h3><p class="mut sm">Make 200 test accounts (40 can sign in on phones), or delete them all.</p><div class="chips"><button id="seed">Make accounts</button><button id="cleanup">Delete all</button></div></div>
+   <div class="card tpl"><h3>Test coupon</h3><p class="mut sm">A Premium code that works for test accounts only.</p><button id="coupon">Make code</button><p class="mut sm" id="couponOut"></p></div>
+  </div>
+ </div>
+
+ <div class="view" id="v-features">
+  <h1 style="margin-bottom:6px" id="ftTitle">Features</h1>
+  <p class="mut" style="margin-bottom:20px" id="ftNote">From the last phone run.</p>
+  <div class="card scroll"><table class="stack"><thead><tr><th>Feature</th><th>Pass</th><th>Fail</th><th>Failed on</th></tr></thead><tbody id="ft"></tbody></table></div>
+  <div class="card" style="margin-top:16px"><div class="hd"><h2>Limits</h2></div><div class="log" id="checks"></div></div>
+ </div>
+
+ <div class="view" id="v-calls">
+  <h1 style="margin-bottom:6px">Calls</h1>
+  <p class="mut">Call connect time and drops are not measured yet. Calls need two phones with camera and microphone; this comes with the cloud phones in phase 2.</p>
+ </div>
+
+ <div class="view" id="v-versions">
+  <h1 style="margin-bottom:20px">Versions</h1>
+  <div class="card"><div class="hd"><h2>p95 message time</h2><span class="mut sm">lower is better</span></div><div class="meter" id="ver"></div></div>
+  <div class="card" style="margin-top:16px"><div class="hd"><h2>What breaks first</h2><span class="mut sm">last heavy run</span></div><div class="log" id="brk"></div></div>
+ </div>
+
+ <div class="view" id="v-history">
+  <h1 style="margin-bottom:20px">Run history</h1>
+  <div class="card scroll"><table class="stack"><thead><tr><th>When (IST)</th><th>Type</th><th>Trigger</th><th>Peak</th><th>Result</th></tr></thead><tbody id="hist"></tbody></table></div>
+  <div class="card" style="margin-top:16px"><div class="hd"><h2>Report</h2></div><div class="log" id="rep">Pick a run.</div></div>
+ </div>
+
+ <div class="view" id="v-settings">
+  <h1 style="margin-bottom:6px">Settings</h1>
+  <p class="mut" style="margin-bottom:20px">Any run stops by itself the moment one limit is crossed.</p>
+  <div class="card">
+   <form class="set" id="set">
+    <label>Stop if errors over (%)<input id="s-err" type="number" min="0.1" max="50" step="0.5"></label>
+    <label>Stop if p95 over (s)<input id="s-p95" type="number" min="0.1" step="0.5"></label>
+    <label>Stop if server CPU over (%)<input id="s-cpu" type="number" min="10" max="100"></label>
+    <label>Stop if server RAM over (%)<input id="s-ram" type="number" min="10" max="100"></label>
+    <label>Quiet time from (IST)<input id="s-qs" type="time"></label>
+    <label>Quiet time to (IST)<input id="s-qe" type="time"></label>
+    <label>Pass if p95 under (s)<input id="s-pass" type="number" min="0.05" step="0.1"></label>
+    <div style="align-self:end"><button class="pri" type="submit">Save limits</button></div>
+   </form>
+  </div>
+  <p class="note">Rate limits stay on. Test traffic passes only with the test key, and test accounts never count in real stats.</p>
+ </div>
+</main>
+</div>
+
+<dialog id="dlg">
+ <h2 id="dt"></h2>
+ <p class="mut" id="dd" style="margin-top:8px"></p>
+ <div class="acts"><button class="ghost" id="dno">Cancel</button><button class="pri" id="dok"></button></div>
+</dialog>
+<script src="/app.js"></script>
+</body>
+</html>

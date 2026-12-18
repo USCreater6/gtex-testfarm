@@ -1,0 +1,66 @@
+# Watches for new app versions and starts the automatic runs.
+#  - a new test web or Android build (builds/*/latest.json in R2 gtex-testfarm),
+#  - a new release APK in the media bucket (apk/versions/),
+# then starts a smoke load run and a 5-device run. It also starts a heavy run that was queued
+# from the dashboard (queue/heavy.json) when quiet time begins (2 AM India time).
+name: Watch for new versions
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+    - cron: '35 20 * * *'   # 02:05 India time: queued heavy runs
+  workflow_dispatch: {}
+
+permissions:
+  actions: write
+  contents: read
+
+env:
+  BUCKET: gtex-testfarm
+  R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+  AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+  AWS_DEFAULT_REGION: auto
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  watch:
+    # Off until the repository variable FARM_ON is set to true (after setup).
+    if: vars.FARM_ON == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look for new versions
+        id: seen
+        env:
+          MEDIA_BUCKET: ${{ vars.MEDIA_BUCKET || 'gtex-media' }}
+          # A separate read-only key for the live media bucket (falls back to the farm key).
+          MEDIA_KEY_ID: ${{ secrets.MEDIA_R2_ACCESS_KEY_ID }}
+          MEDIA_KEY_SECRET: ${{ secrets.MEDIA_R2_SECRET_ACCESS_KEY }}
+        run: |
+          get() { aws s3 cp "s3://$BUCKET/$1" - --endpoint-url "$R2_ENDPOINT" 2>/dev/null || true; }
+          WEB="$(get builds/web/latest.json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).key)}catch{console.log("")}})')"
+          APK="$(get builds/android/latest.json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).key)}catch{console.log("")}})')"
+          REL="$(AWS_ACCESS_KEY_ID="${MEDIA_KEY_ID:-$AWS_ACCESS_KEY_ID}" AWS_SECRET_ACCESS_KEY="${MEDIA_KEY_SECRET:-$AWS_SECRET_ACCESS_KEY}" aws s3 ls "s3://$MEDIA_BUCKET/apk/versions/" --endpoint-url "$R2_ENDPOINT" 2>/dev/null | sort | tail -n1 | awk '{print $4}')"
+          NOW="$WEB|$APK|$REL"
+          OLD="$(get state/seen.txt)"
+          echo "now=$NOW old=$OLD"
+          if [ -n "$NOW" ] && [ "$NOW" != "||" ] && [ "$NOW" != "$OLD" ]; then
+            echo "$NOW" > seen.txt
+            aws s3 cp seen.txt "s3://$BUCKET/state/seen.txt" --endpoint-url "$R2_ENDPOINT"
+            echo "new=1" >> "$GITHUB_OUTPUT"
+          fi
+      - name: New version, start smoke + 5 devices
+        if: steps.seen.outputs.new == '1'
+        run: |
+          gh workflow run run.yml -R "$GITHUB_REPOSITORY" -f kind=smoke -f reason="new version"
+          gh workflow run devices.yml -R "$GITHUB_REPOSITORY" -f count=5 -f reason="new version"
+      - name: Queued heavy run at quiet time
+        run: |
+          node scripts/quiet-time.mjs || { echo "Not quiet time"; exit 0; }
+          Q="$(aws s3 cp "s3://$BUCKET/queue/heavy.json" - --endpoint-url "$R2_ENDPOINT" 2>/dev/null || true)"
+          [ -n "$Q" ] || { echo "Nothing queued"; exit 0; }
+          SHARDS="$(echo "$Q" | node -p 'JSON.parse(require("fs").readFileSync(0)).shards ?? 8')"
+          MAX="$(echo "$Q" | node -p 'JSON.parse(require("fs").readFileSync(0)).maxUsers ?? 0')"
+          aws s3 rm "s3://$BUCKET/queue/heavy.json" --endpoint-url "$R2_ENDPOINT"
+          gh workflow run run.yml -R "$GITHUB_REPOSITORY" -f kind=heavy -f shards="$SHARDS" -f max_users="$MAX" -f reason="queued heavy"

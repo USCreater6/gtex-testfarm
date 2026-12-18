@@ -1,0 +1,202 @@
+# Load run against the TEST server only (never the live server).
+# smoke = 10 users for 80 s, starts by itself on every new build.
+# heavy = 100 → 1k → 5k → 10k → 15k users, only by hand (dashboard) and only inside quiet time (2–5 AM India time).
+# Auto-stop: the watchdog stops k6 on high CPU/RAM/server delay, the kill switch, quiet time ending,
+# or the server going silent. k6 itself stops on the error and delay limits in config/limits.json.
+name: Load run
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: smoke or heavy
+        type: choice
+        options: [smoke, heavy]
+        default: smoke
+      reason:
+        description: Why (shown on the dashboard)
+        default: manual
+      shards:
+        description: Runners to split the users across (heavy only, 1–15)
+        default: '8'
+      max_users:
+        description: Stop the ramp at this many users (0 = no cap)
+        default: '0'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: load-run
+  cancel-in-progress: false
+
+env:
+  K6_NO_USAGE_REPORT: 'true'
+  BUCKET: gtex-testfarm
+  R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      app_version: ${{ steps.plan.outputs.app_version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Heavy runs only in quiet time
+        if: inputs.kind == 'heavy'
+        run: |
+          if ! node scripts/quiet-time.mjs; then
+            echo "::error::Heavy runs only start inside quiet time (see config/limits.json). Queue it from the dashboard and it starts tonight."
+            exit 1
+          fi
+      - name: Never the live server
+        env:
+          TEST_API_URL: ${{ secrets.TEST_API_URL }}
+        run: |
+          case "$TEST_API_URL" in
+            https://api.gtex.gaurilabs.com*) echo "::error::TEST_API_URL points at the live server"; exit 1 ;;
+            https://*) ;;
+            *) echo "::error::TEST_API_URL must be https"; exit 1 ;;
+          esac
+      - name: Start the test server if it is off
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          TEST_API_URL: ${{ secrets.TEST_API_URL }}
+        run: bash scripts/server.sh start
+      - name: Kill switch must be off
+        env:
+          TEST_API_URL: ${{ secrets.TEST_API_URL }}
+          TEST_KEY: ${{ secrets.TEST_KEY }}
+        run: |
+          S="$(curl -fsS -H "x-gtex-test-key: $TEST_KEY" "$TEST_API_URL/test/status")"
+          echo "$S"
+          if echo "$S" | grep -q '"killed":true'; then echo "::error::Kill switch is on. Turn it off on the dashboard first."; exit 1; fi
+      - name: Plan
+        id: plan
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          if [ "${{ inputs.kind }}" = heavy ]; then N="${{ inputs.shards }}"; else N=1; fi
+          [ "$N" -ge 1 ] 2>/dev/null || N=1
+          [ "$N" -le 15 ] || N=15
+          echo "shards=$(node -e "console.log(JSON.stringify([...Array($N).keys()]))")" >> "$GITHUB_OUTPUT"
+          V="$(aws s3 cp "s3://$BUCKET/builds/web/latest.json" - --endpoint-url "$R2_ENDPOINT" 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);console.log(j.version+"-"+j.sha)}catch{console.log("unknown")}})')"
+          echo "app_version=${V:-unknown}" >> "$GITHUB_OUTPUT"
+
+  load:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.gate.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: grafana/setup-k6-action@v1
+      - name: Run k6 with the watchdog
+        env:
+          API_URL: ${{ secrets.TEST_API_URL }}
+          TEST_KEY: ${{ secrets.TEST_KEY }}
+          PROFILE: ${{ inputs.kind == 'heavy' && 'steps' || 'smoke' }}
+          HEAVY: ${{ inputs.kind == 'heavy' && '1' || '0' }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+          MAX_TARGET: ${{ inputs.max_users }}
+          APP_VERSION: ${{ needs.gate.outputs.app_version }}
+          PLATFORM: web
+          K6_CLOUD_TOKEN: ${{ secrets.K6_CLOUD_TOKEN }}
+          CLOUD_STACK_ID: ${{ vars.K6_CLOUD_STACK_ID }}
+          RUN_KIND: ${{ inputs.kind }}
+          CLOUD_PROJECT_ID: ${{ vars.K6_CLOUD_PROJECT_ID }}
+        run: |
+          # Grafana Cloud k6 (optional): newer k6 needs the stack ID; the project ID picks where runs land.
+          if [ -n "$CLOUD_STACK_ID" ]; then export K6_CLOUD_STACK_ID="$CLOUD_STACK_ID"; fi
+          if [ -n "$CLOUD_PROJECT_ID" ]; then export K6_CLOUD_PROJECT_ID="$CLOUD_PROJECT_ID"; fi
+          mkdir -p results
+          ulimit -n 65535 || true
+          OUT=""
+          # Grafana Cloud k6 free plan has a small monthly VUh allowance, so only smoke runs stream there.
+          if [ -n "$K6_CLOUD_TOKEN" ] && [ "$SHARD" = 0 ] && [ "$RUN_KIND" = smoke ]; then OUT="--out cloud"; fi
+          k6 run --address 127.0.0.1:6565 $OUT k6/load.js > results/k6.log 2>&1 &
+          K6=$!
+          node watchdog/watchdog.mjs &
+          WD=$!
+          set +e
+          wait $K6; CODE=$?
+          wait $WD
+          set -e
+          tail -n 40 results/k6.log
+          echo "K6_EXIT=$CODE" >> "$GITHUB_ENV"
+      - name: Shard report
+        if: always()
+        env:
+          RUN_ID: ${{ github.run_id }}
+          PROFILE: ${{ inputs.kind == 'heavy' && 'steps' || 'smoke' }}
+          APP_VERSION: ${{ needs.gate.outputs.app_version }}
+          PLATFORM: web
+        run: |
+          node report/report.mjs
+          mkdir -p "shard/${{ matrix.shard }}"
+          cp results/report.json results/k6.log results/timeline.json "shard/${{ matrix.shard }}/" 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shard-${{ matrix.shard }}
+          path: shard/
+          retention-days: 7
+
+  report:
+    needs: [gate, load]
+    if: always() && needs.gate.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shard-*
+          path: results/shards
+          merge-multiple: true
+      - name: Join shards
+        run: |
+          node report/merge.mjs
+          cat results/report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Save to R2 (runs/<id>/) and the run list
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          REASON: ${{ inputs.reason }}
+        run: |
+          P="runs/${{ github.run_id }}"
+          aws s3 cp results/report.json "s3://$BUCKET/$P/report.json" --endpoint-url "$R2_ENDPOINT" --content-type application/json
+          aws s3 cp results/report.md "s3://$BUCKET/$P/report.md" --endpoint-url "$R2_ENDPOINT" --content-type text/markdown
+          aws s3 cp "s3://$BUCKET/runs/index.json" index.json --endpoint-url "$R2_ENDPOINT" 2>/dev/null || echo '[]' > index.json
+          node scripts/run-index.mjs index.json results/report.json "$REASON" "${{ github.run_id }}"
+          aws s3 cp index.json "s3://$BUCKET/runs/index.json" --endpoint-url "$R2_ENDPOINT" --content-type application/json
+
+  stop-server:
+    # Test server on demand: stop it after the run unless another farm run is waiting.
+    needs: [gate, load, report]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stop the test server
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          TEST_API_URL: ${{ secrets.TEST_API_URL }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/server.sh stop

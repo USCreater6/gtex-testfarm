@@ -1,0 +1,208 @@
+# Device farm run: real Android emulators (Appium), Chrome desktop/mobile and iPhone-profile WebKit
+# (Playwright), and real iPhone Simulators on macOS runners. All against the TEST server with
+# seeded test accounts; each device signs in with its own account. No fake device IDs, no proxies.
+# GitHub free limits for a public repo: 20 jobs at once, 5 of them macOS.
+name: Device run
+
+on:
+  workflow_dispatch:
+    inputs:
+      count:
+        description: How many devices (1–20)
+        default: '5'
+      web:
+        type: boolean
+        default: true
+      android:
+        type: boolean
+        default: true
+      iphone:
+        type: boolean
+        default: true
+      reason:
+        default: manual
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: device-run
+  cancel-in-progress: false
+
+env:
+  BUCKET: gtex-testfarm
+  R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+  AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+  AWS_DEFAULT_REGION: auto
+  TEST_API_URL: ${{ secrets.TEST_API_URL }}
+  TEST_KEY: ${{ secrets.TEST_KEY }}
+  TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
+  APP_PREFIX: ${{ vars.APP_PREFIX || 'tp' }}
+  SHOT_EVERY: '5'
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Start the test server if it is off
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: bash scripts/server.sh start
+      - name: Server and kill switch check
+        run: |
+          case "$TEST_API_URL" in https://api.gtex.gaurilabs.com*) echo "::error::Live server refused"; exit 1 ;; esac
+          S="$(curl -fsS -H "x-gtex-test-key: $TEST_KEY" "$TEST_API_URL/test/status")"
+          echo "$S"
+          if echo "$S" | grep -q '"killed":true'; then echo "::error::Kill switch is on"; exit 1; fi
+      - id: p
+        run: echo "matrix=$(node devices/lib/plan.mjs '${{ inputs.count }}' '${{ inputs.web && 1 || 0 }}' '${{ inputs.android && 1 || 0 }}' '${{ inputs.iphone && 1 || 0 }}')" >> "$GITHUB_OUTPUT"
+
+  device:
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    env:
+      SLOT: ${{ matrix.slot }}
+      DEVICE_LABEL: ${{ matrix.label }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+
+      # ---- Test web app (web and iPhone jobs) ----
+      - name: Get the newest test web build
+        if: matrix.kind != 'android'
+        run: |
+          aws s3 cp "s3://$BUCKET/builds/web/latest.json" latest.json --endpoint-url "$R2_ENDPOINT"
+          KEY="$(node -p 'require("./latest.json").key')"
+          aws s3 cp "s3://$BUCKET/$KEY" web.zip --endpoint-url "$R2_ENDPOINT"
+          mkdir -p site && cd site && unzip -q ../web.zip
+          (python3 -m http.server 4173 --bind 127.0.0.1 >/dev/null 2>&1 &)
+          sleep 2 && curl -fsS http://127.0.0.1:4173/ >/dev/null
+
+      - name: Web devices (Playwright)
+        if: matrix.kind == 'web'
+        working-directory: devices/web
+        env:
+          WEB_URL: http://127.0.0.1:4173
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium webkit
+          mkdir -p "../../results/devices/$DEVICE_LABEL"
+          (LABEL="$DEVICE_LABEL" DIR="../../results/devices/$DEVICE_LABEL" ../lib/live-upload.sh &)
+          set +e
+          npx playwright test --project "${{ matrix.project }}"
+          CODE=$?
+          touch "../../results/devices/$DEVICE_LABEL/STOP"
+          exit $CODE
+
+      - name: iPhone Simulator (macOS)
+        if: matrix.kind == 'iphone'
+        working-directory: devices/ios
+        env:
+          WEB_URL: http://127.0.0.1:4173
+          IPHONE_MODEL: ${{ matrix.model }}
+          RUN_SECONDS: '120'
+        run: |
+          mkdir -p "../../results/devices/$DEVICE_LABEL"
+          (LABEL="$DEVICE_LABEL" DIR="../../results/devices/$DEVICE_LABEL" ../lib/live-upload.sh &)
+          ./simulator.sh
+          touch "../../results/devices/$DEVICE_LABEL/STOP"
+
+      # ---- Android ----
+      - name: Get the newest test APK
+        if: matrix.kind == 'android'
+        run: |
+          aws s3 cp "s3://$BUCKET/builds/android/latest.json" latest.json --endpoint-url "$R2_ENDPOINT"
+          KEY="$(node -p 'require("./latest.json").key')"
+          aws s3 cp "s3://$BUCKET/$KEY" devices/android/gtex-test.apk --endpoint-url "$R2_ENDPOINT"
+      - name: Appium
+        if: matrix.kind == 'android'
+        run: |
+          npm install -g appium@2.13.1
+          appium driver install uiautomator2
+          cd devices/android && npm install --no-audit --no-fund
+      - name: Enable KVM
+        if: matrix.kind == 'android'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android emulator
+        if: matrix.kind == 'android'
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APK_PATH: gtex-test.apk
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash devices/android/ci.sh
+
+      - name: Save this device's results to R2
+        if: always()
+        run: |
+          D="results/devices/$DEVICE_LABEL"
+          mkdir -p "$D"
+          aws s3 cp "$D" "s3://$BUCKET/devices/${{ github.run_id }}/$DEVICE_LABEL/" --recursive --endpoint-url "$R2_ENDPOINT" --only-show-errors \
+            --exclude '*' --include '*.json' --include '*.mp4' --include '*.webm' --include 'live-*.png' || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: device-${{ matrix.label }}
+          path: |
+            results/devices/${{ matrix.label }}/**/*.json
+          retention-days: 7
+
+  summary:
+    needs: [plan, device]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: device-*
+          path: results/devices
+      - name: Summary
+        run: |
+          node devices/lib/summary.mjs results/devices "${{ github.run_id }}" "${{ inputs.reason }}"
+          cat results/devices/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Save to R2 and the run list
+        run: |
+          aws s3 cp results/devices/summary.json "s3://$BUCKET/devices/${{ github.run_id }}/summary.json" --endpoint-url "$R2_ENDPOINT" --content-type application/json
+          aws s3 cp "s3://$BUCKET/runs/index.json" index.json --endpoint-url "$R2_ENDPOINT" 2>/dev/null || echo '[]' > index.json
+          node scripts/run-index.mjs index.json results/devices/summary.json "${{ inputs.reason }}" "${{ github.run_id }}" devices
+          aws s3 cp index.json "s3://$BUCKET/runs/index.json" --endpoint-url "$R2_ENDPOINT" --content-type application/json
+
+  stop-server:
+    # Test server on demand: stop it after the run unless another farm run is waiting.
+    needs: [plan, device, summary]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stop the test server
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          TEST_API_URL: ${{ secrets.TEST_API_URL }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/server.sh stop
