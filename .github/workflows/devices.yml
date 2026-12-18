@@ -40,7 +40,7 @@ env:
   TEST_KEY: ${{ secrets.TEST_KEY }}
   TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
   APP_PREFIX: ${{ vars.APP_PREFIX || 'tp' }}
-  SHOT_EVERY: '5'
+  SHOT_EVERY: '1'
 
 jobs:
   plan:
@@ -160,7 +160,7 @@ jobs:
           D="results/devices/$DEVICE_LABEL"
           mkdir -p "$D"
           aws s3 cp "$D" "s3://$BUCKET/devices/${{ github.run_id }}/$DEVICE_LABEL/" --recursive --endpoint-url "$R2_ENDPOINT" --only-show-errors \
-            --exclude '*' --include '*.json' --include '*.mp4' --include '*.webm' --include 'live-*.png' || true
+            --exclude '*' --include '*.json' --include '*.mp4' --include '*.webm' || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
