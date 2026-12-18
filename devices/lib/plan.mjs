@@ -40,7 +40,8 @@ for (let slot = 0; include.length < n; slot++) {
     const p = webs[i % webs.length];
     include.push({ slot: include.length, kind, label: `web-${p}-${i}`, project: p, runner: 'ubuntu-24.04' });
   } else {
-    include.push({ slot: include.length, kind, label: `iphone-sim-${i}`, model: 'iPhone 15', runner: 'macos-latest' });
+    // GitHub's Apple-chip Mac pool is often busy, so every second iPhone uses the Intel Mac pool instead.
+    include.push({ slot: include.length, kind, label: `iphone-sim-${i}`, model: 'iPhone 15', runner: i % 2 ? 'macos-15-intel' : 'macos-latest' });
   }
 }
 console.log(JSON.stringify({ include }));
