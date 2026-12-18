@@ -92,3 +92,14 @@ RAM over 85%.
 - `.github/workflows/`: `run.yml` (load), `devices.yml` (phones), `robo.yml` (Test Lab), `watch.yml` (new versions, queued heavy runs).
 - `dashboard/`: the Vercel dashboard.
 - `cloudphones/PHASE2.md`: own cloud phones, later.
+
+## Settings this repo needs (names only, never values)
+
+Secrets: `TEST_API_URL`, `TEST_KEY`, `TEST_PASSWORD`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`,
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (the limited dashboard user: starts and stops the test server),
+optional `MEDIA_R2_ACCESS_KEY_ID`, `MEDIA_R2_SECRET_ACCESS_KEY` (read-only key for gtex-media, for the new-APK watch),
+optional `K6_CLOUD_TOKEN`, optional `FIREBASE_SA_KEY`.
+
+Variables: `FARM_ON` = `true` turns on the 30-minute watch. Optional `FIREBASE_PROJECT`, `ROBO_USERNAME`, `MEDIA_BUCKET`, `APP_PREFIX`.
+
+The test server is started by each run and stopped after it, unless another farm run is waiting (`scripts/server.sh`).

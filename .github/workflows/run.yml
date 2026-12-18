@@ -23,6 +23,10 @@ on:
         description: Stop the ramp at this many users (0 = no cap)
         default: '0'
 
+permissions:
+  contents: read
+  actions: read
+
 concurrency:
   group: load-run
   cancel-in-progress: false
@@ -62,20 +66,8 @@ jobs:
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: ap-south-1
           TEST_API_URL: ${{ secrets.TEST_API_URL }}
-        run: |
-          if curl -fsS --max-time 10 "$TEST_API_URL/health" >/dev/null; then echo "Test server is up"; exit 0; fi
-          if [ -z "$AWS_ACCESS_KEY_ID" ]; then echo "::error::Test server is not answering and no AWS key is set to start it"; exit 1; fi
-          ID="$(aws ec2 describe-instances --filters Name=tag:gtex-role,Values=test --query 'Reservations[0].Instances[0].InstanceId' --output text)"
-          echo "Starting $ID"
-          aws ec2 start-instances --instance-ids "$ID" >/dev/null
-          aws ec2 wait instance-running --instance-ids "$ID"
-          for i in $(seq 1 40); do
-            if curl -fsS --max-time 10 "$TEST_API_URL/health" >/dev/null; then echo "Test server is up"; exit 0; fi
-            sleep 15
-          done
-          echo "::error::Test server did not come up in 10 minutes"; exit 1
+        run: bash scripts/server.sh start
       - name: Kill switch must be off
         env:
           TEST_API_URL: ${{ secrets.TEST_API_URL }}
@@ -186,3 +178,18 @@ jobs:
           aws s3 cp "s3://$BUCKET/runs/index.json" index.json --endpoint-url "$R2_ENDPOINT" 2>/dev/null || echo '[]' > index.json
           node scripts/run-index.mjs index.json results/report.json "$REASON" "${{ github.run_id }}"
           aws s3 cp index.json "s3://$BUCKET/runs/index.json" --endpoint-url "$R2_ENDPOINT" --content-type application/json
+
+  stop-server:
+    # Test server on demand: stop it after the run unless another farm run is waiting.
+    needs: [gate, load, report]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stop the test server
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          TEST_API_URL: ${{ secrets.TEST_API_URL }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/server.sh stop

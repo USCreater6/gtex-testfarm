@@ -34,11 +34,14 @@ jobs:
         id: seen
         env:
           MEDIA_BUCKET: ${{ vars.MEDIA_BUCKET || 'gtex-media' }}
+          # A separate read-only key for the live media bucket (falls back to the farm key).
+          MEDIA_KEY_ID: ${{ secrets.MEDIA_R2_ACCESS_KEY_ID }}
+          MEDIA_KEY_SECRET: ${{ secrets.MEDIA_R2_SECRET_ACCESS_KEY }}
         run: |
           get() { aws s3 cp "s3://$BUCKET/$1" - --endpoint-url "$R2_ENDPOINT" 2>/dev/null || true; }
           WEB="$(get builds/web/latest.json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).key)}catch{console.log("")}})')"
           APK="$(get builds/android/latest.json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).key)}catch{console.log("")}})')"
-          REL="$(aws s3 ls "s3://$MEDIA_BUCKET/apk/versions/" --endpoint-url "$R2_ENDPOINT" 2>/dev/null | sort | tail -n1 | awk '{print $4}')"
+          REL="$(AWS_ACCESS_KEY_ID="${MEDIA_KEY_ID:-$AWS_ACCESS_KEY_ID}" AWS_SECRET_ACCESS_KEY="${MEDIA_KEY_SECRET:-$AWS_SECRET_ACCESS_KEY}" aws s3 ls "s3://$MEDIA_BUCKET/apk/versions/" --endpoint-url "$R2_ENDPOINT" 2>/dev/null | sort | tail -n1 | awk '{print $4}')"
           NOW="$WEB|$APK|$REL"
           OLD="$(get state/seen.txt)"
           echo "now=$NOW old=$OLD"
