@@ -23,10 +23,16 @@ export async function signIn(page, username) {
   const { password } = env();
   await page.goto('/');
   const landing = page.locator('button.lp-signin');
-  if (await landing.isVisible().catch(() => false)) await landing.click();
   const tab = page.getByRole('tab', { name: 'Sign in' });
+  const user = page.getByLabel('Username', { exact: true });
+  // Wait for the first screen to draw before deciding which one it is (slow phones can take a while).
+  await expect(landing.or(tab).or(user).first()).toBeVisible({ timeout: 60_000 });
+  if (await landing.isVisible().catch(() => false)) {
+    await landing.click();
+    await expect(tab.or(user).first()).toBeVisible({ timeout: 30_000 });
+  }
   if (await tab.isVisible().catch(() => false)) await tab.click();
-  await page.getByLabel('Username', { exact: true }).fill(username);
+  await user.fill(username);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('navigation', { name: 'Main' }).or(page.getByRole('navigation', { name: 'Tabs' }))).toBeVisible({ timeout: 30_000 });

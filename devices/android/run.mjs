@@ -45,12 +45,17 @@ const driver = await remote({
   hostname: '127.0.0.1',
   port: 4723,
   logLevel: 'warn',
+  connectionRetryTimeout: 300000,
   capabilities: {
     platformName: 'Android',
     'appium:automationName': 'UiAutomator2',
     'appium:app': path.resolve(process.env.APK_PATH ?? 'gtex-test.apk'),
     'appium:autoGrantPermissions': true,
     'appium:newCommandTimeout': 240,
+    // Older Android versions on the slow software emulator need more than the default 20 s to open the app.
+    'appium:appWaitDuration': 120000,
+    'appium:uiautomator2ServerLaunchTimeout': 120000,
+    'appium:adbExecTimeout': 60000,
   },
 });
 
