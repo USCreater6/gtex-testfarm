@@ -62,6 +62,8 @@ jobs:
           S="$(curl -fsS -H "x-gtex-test-key: $TEST_KEY" "$TEST_API_URL/test/status")"
           echo "$S"
           if echo "$S" | grep -q '"killed":true'; then echo "::error::Kill switch is on"; exit 1; fi
+      - name: Free the test accounts' device slots (keeps each one's first device)
+        run: node devices/lib/free-devices.mjs
       - id: p
         run: echo "matrix=$(node devices/lib/plan.mjs '${{ inputs.count }}' '${{ inputs.web && 1 || 0 }}' '${{ inputs.android && 1 || 0 }}' '${{ inputs.iphone && 1 || 0 }}')" >> "$GITHUB_OUTPUT"
 

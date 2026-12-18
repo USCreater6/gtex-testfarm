@@ -31,7 +31,8 @@ export async function userApi(path, body, token, method) {
   const { api, key } = env();
   const res = await fetch(api + path, {
     method: method ?? (body === undefined ? 'GET' : 'POST'),
-    headers: { 'content-type': 'application/json', 'x-gtex-test-key': key, authorization: `Bearer ${token}` },
+    // No content-type without a body: the server refuses an empty JSON body (a DELETE has none).
+    headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), 'x-gtex-test-key': key, authorization: `Bearer ${token}` },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await res.text();
