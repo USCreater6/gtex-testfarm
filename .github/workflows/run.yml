@@ -1,6 +1,6 @@
 # Load run against the TEST server only (never the live server).
 # smoke = 10 users for 80 s, starts by itself on every new build.
-# heavy = 100 → 1k → 5k → 10k → 15k users, only by hand (dashboard) and only inside quiet time (2–5 AM India time).
+# heavy = 100 → 1k → 5k → 10k → 15k users, by hand (dashboard) or weekly (Sunday 2 AM), only inside quiet time (2–5 AM India time).
 # Auto-stop: the watchdog stops k6 on high CPU/RAM/server delay, the kill switch, quiet time ending,
 # or the server going silent. k6 itself stops on the error and delay limits in config/limits.json.
 name: Load run
