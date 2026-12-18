@@ -29,11 +29,15 @@ xcrun simctl bootstatus "$UDID" -b
 
 xcrun simctl io "$UDID" recordVideo --codec=h264 "$OUT/video.mp4" &
 REC=$!
-# Safari's first start on a fresh simulator can time out, so try a few times before giving up.
-for try in 1 2 3 4 5; do
+# Safari's first start on a fresh simulator runs a one-time setup and can time out, so start Safari
+# on its own first, give it time, then open the page, trying a few times before giving up.
+for try in 1 2 3 4 5 6 7 8; do
+  xcrun simctl launch "$UDID" com.apple.mobilesafari >/dev/null 2>&1 || true
+  sleep 10
   if xcrun simctl openurl "$UDID" "$WEB_URL"; then break; fi
   echo "Safari did not open yet (try $try), waiting"
-  [ "$try" = 5 ] && { echo "Safari never opened"; kill -INT "$REC" || true; exit 1; }
+  [ "$try" = 8 ] && { echo "Safari never opened"; kill -INT "$REC" || true; exit 1; }
+  xcrun simctl terminate "$UDID" com.apple.mobilesafari >/dev/null 2>&1 || true
   sleep 15
 done
 
