@@ -35,6 +35,8 @@ results on one dashboard. The live server and real accounts are never used.
   limits. All limits are in `config/limits.json` (dashboard → Settings).
 - **Quiet time.** Heavy runs only start between 2 and 5 AM India time. Pressed at another time, the
   run is queued and `watch.yml` starts it at 2:05 AM.
+- **Weekly heavy run.** `watch.yml` also starts one heavy run every Sunday at about 2:10 AM India time,
+  unless a load run is already going. Phones still run on every new version.
 - **Rate limits stay on.** Only requests carrying the test key skip them; nothing is switched off.
 - **No fake device IDs, no proxy rotation, no third-party platforms.** Real emulators and simulators
   on GitHub's machines, each signed in with its own test account.

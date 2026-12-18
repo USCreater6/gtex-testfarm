@@ -1,14 +1,16 @@
 # Watches for new app versions and starts the automatic runs.
 #  - a new test web or Android build (builds/*/latest.json in R2 gtex-testfarm),
 #  - a new release APK in the media bucket (apk/versions/),
-# then starts a smoke load run and a 5-device run. It also starts a heavy run that was queued
-# from the dashboard (queue/heavy.json) when quiet time begins (2 AM India time).
+# then starts a smoke load run and a 20-device run. It also starts a heavy run that was queued
+# from the dashboard (queue/heavy.json) when quiet time begins (2 AM India time), and a weekly
+# heavy run every Sunday at 2 AM India time.
 name: Watch for new versions
 
 on:
   schedule:
     - cron: '*/30 * * * *'
     - cron: '35 20 * * *'   # 02:05 India time: queued heavy runs
+    - cron: '40 20 * * 6'   # Sunday 02:10 India time: weekly heavy run
   workflow_dispatch: {}
 
 permissions:
@@ -64,3 +66,10 @@ jobs:
           MAX="$(echo "$Q" | node -p 'JSON.parse(require("fs").readFileSync(0)).maxUsers ?? 0')"
           aws s3 rm "s3://$BUCKET/queue/heavy.json" --endpoint-url "$R2_ENDPOINT"
           gh workflow run run.yml -R "$GITHUB_REPOSITORY" -f kind=heavy -f shards="$SHARDS" -f max_users="$MAX" -f reason="queued heavy"
+      - name: Weekly heavy run (Sunday 2 AM India time)
+        if: github.event.schedule == '40 20 * * 6'
+        run: |
+          node scripts/quiet-time.mjs || { echo "Not quiet time"; exit 0; }
+          BUSY="$(gh run list -R "$GITHUB_REPOSITORY" --workflow run.yml --json status -q '[.[] | select(.status != "completed")] | length')"
+          if [ "${BUSY:-0}" != "0" ]; then echo "A load run is already going tonight, skipping the weekly one"; exit 0; fi
+          gh workflow run run.yml -R "$GITHUB_REPOSITORY" -f kind=heavy -f shards=8 -f max_users=0 -f reason="weekly heavy"
