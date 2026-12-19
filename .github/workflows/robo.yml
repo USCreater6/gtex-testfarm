@@ -27,6 +27,13 @@ jobs:
     if: ${{ vars.FIREBASE_PROJECT != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Stop once the demo-account goal is reached
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          FARM_GOAL: ${{ vars.FARM_GOAL }}
+        run: bash scripts/goal-check.sh
       - name: Start the test server if it is off
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
