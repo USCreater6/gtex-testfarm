@@ -35,6 +35,11 @@ results on one dashboard. The live server and real accounts are never used.
   limits. All limits are in `config/limits.json` (dashboard → Settings).
 - **Quiet time.** Heavy runs only start between 2 and 5 AM India time. Pressed at another time, the
   run is queued and `watch.yml` starts it at 2:05 AM.
+- **New demo accounts every run.** Each load or phone run first makes brand-new demo accounts for
+  itself (prefix `tr<run>_` or `td<run>_`), tests on them, then deletes them. No run reuses an account.
+  The seed tool comes from GM1's build (R2 `tools/seed.mjs`), because real device keys need GM1's app code.
+- **Demo accounts tested.** Each run adds how many accounts it tested to `state/tested/`; the admin desk
+  and the public page `/api/count` on the dashboard show the total and the 20,000 goal.
 - **Weekly heavy run.** `watch.yml` also starts one heavy run every Sunday at about 2:10 AM India time,
   unless a load run is already going. Phones still run on every new version.
 - **Rate limits stay on.** Only requests carrying the test key skip them; nothing is switched off.

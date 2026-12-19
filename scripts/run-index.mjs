@@ -24,6 +24,8 @@ const row = {
   errorRate: r.errorRate ?? null,
   passed: r.passed ?? null,
   failed: r.failed ?? null,
+  signInMs: r.checks?.find((c) => /^Sign-in/.test(c.check))?.value ?? null,
+  errors: r.messages?.errors ?? null,
 };
 list = [row, ...list.filter((x) => !(x.runId === runId && x.kind === kind))].slice(0, 200);
 writeFileSync(indexFile, JSON.stringify(list, null, 1));

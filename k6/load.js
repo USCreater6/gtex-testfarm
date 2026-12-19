@@ -3,7 +3,8 @@
 // and reconnects with a fresh token when the old one is close to running out.
 //
 // Environment: API_URL (test server), TEST_KEY, PROFILE (smoke|steps), SHARD (0..), SHARDS (1..),
-// APP_VERSION (tag, e.g. 0.14.0), PLATFORM (tag), MAX_TARGET (optional cap on the last step).
+// APP_VERSION (tag, e.g. 0.14.0), PLATFORM (tag), MAX_TARGET (optional cap on the last step),
+// PREFIX (this run's own fresh demo accounts, made just before the run; empty = any test account).
 // The server's own rate limits stay on; the test key header lets this traffic past them.
 import http from 'k6/http';
 import { check, fail, sleep } from 'k6';
@@ -20,6 +21,7 @@ const PROFILE = __ENV.PROFILE || 'smoke';
 const SHARD = Number(__ENV.SHARD || 0);
 const SHARDS = Math.max(1, Number(__ENV.SHARDS || 1));
 const MAX_TARGET = Number(__ENV.MAX_TARGET || 0);
+const PREFIX = __ENV.PREFIX || '';
 const TAGS = { app_version: __ENV.APP_VERSION || 'unknown', platform: __ENV.PLATFORM || 'web', profile: PROFILE };
 
 if (!API.startsWith('https://') && !API.startsWith('http://127.0.0.1')) fail('API_URL must be the https address of the TEST server');
@@ -56,6 +58,9 @@ const connectFailed = new Rate('connect_failed');
 const sent = new Counter('msgs_sent');
 const received = new Counter('msgs_received');
 const rateLimited = new Counter('rate_limited');
+// Why a message failed: one counter per answer the server can give to msg:send (report shows the counts).
+export const MSG_ERRORS = ['rate_limited', 'bad_request', 'device_not_linked', 'device_mismatch', 'not_contacts', 'forbidden', 'undeliverable', 'device_revoked', 'not_found', 'internal', 'other'];
+const msgErr = Object.fromEntries(MSG_ERRORS.map((e) => [e, new Counter(`msg_err_${e}`)]));
 
 const H = { 'x-gtex-test-key': KEY, 'content-type': 'application/json' };
 
@@ -67,7 +72,7 @@ export function setup() {
   const sessions = [];
   const offset0 = SHARD * need;
   while (sessions.length < need) {
-    const r = http.post(`${API}/test/sessions`, JSON.stringify({ offset: offset0 + sessions.length, limit: Math.min(500, need - sessions.length) }), { headers: H });
+    const r = http.post(`${API}/test/sessions`, JSON.stringify({ ...(PREFIX ? { prefix: PREFIX } : {}), offset: offset0 + sessions.length, limit: Math.min(500, need - sessions.length) }), { headers: H });
     if (r.status !== 200) fail(`/test/sessions ${r.status} ${r.body}`);
     const got = r.json('sessions');
     if (!got.length) break;
@@ -119,6 +124,7 @@ export default function (data) {
           const ok = r && r.ok === true;
           msgFailed.add(!ok);
           if (!ok && r && r.error === 'rate_limited') rateLimited.add(1);
+          if (!ok) (msgErr[r && r.error] || msgErr.other).add(1);
         },
       );
     };
