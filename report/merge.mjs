@@ -51,7 +51,15 @@ const report = {
   maxUsers: Math.max(timeline.reduce((m, t) => Math.max(m, t.vus), 0), max((s) => s.maxUsers)),
   breakPoint: broke.length ? sum((s) => s.breakPoint ?? s.maxUsers) : null,
   breaksFirst: first?.breaksFirst ?? null,
-  messages: { sent, received: sum((s) => s.messages.received), rateLimited: sum((s) => s.messages.rateLimited) },
+  messages: {
+    sent,
+    received: sum((s) => s.messages.received),
+    rateLimited: sum((s) => s.messages.rateLimited),
+    errors: shards.reduce((acc, s) => {
+      for (const [e, n] of Object.entries(s.messages.errors ?? {})) acc[e] = (acc[e] ?? 0) + n;
+      return acc;
+    }, {}),
+  },
   latencyMs: {
     p50: max((s) => s.latencyMs.p50),
     p95: max((s) => s.latencyMs.p95),
@@ -96,6 +104,12 @@ const md = [
   `| Messages sent / received | ${sent} / ${report.messages.received} |`,
   `| Server CPU / memory peak | ${report.server.cpuPeak}% / ${report.server.memPeak}% |`,
   `| Connections peak | ${report.server.connectionsPeak} |`,
+  ...whyFailed(report.messages.errors),
 ].join('\n');
 writeFileSync(new URL('report.md', root), md + '\n');
 console.log(md);
+
+function whyFailed(errors) {
+  const list = Object.entries(errors ?? {}).sort((a, b) => b[1] - a[1]);
+  return list.length ? ['', `Why messages failed: ${list.map(([e, n]) => `${e} ${n}`).join(', ')}`] : [];
+}

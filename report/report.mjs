@@ -53,7 +53,17 @@ const report = {
   maxUsers: maxVus,
   breakPoint,
   breaksFirst: manual ? null : (firsts[0]?.what ?? (thresholdsCrossed[0] ?? null)),
-  messages: { sent, received: v('msgs_received').count ?? 0, rateLimited: v('rate_limited').count ?? 0 },
+  messages: {
+    sent,
+    received: v('msgs_received').count ?? 0,
+    rateLimited: v('rate_limited').count ?? 0,
+    // Why messages failed: the server's answer to each failed send, counted.
+    errors: Object.fromEntries(
+      Object.entries(k6?.metrics ?? {})
+        .filter(([name, m]) => name.startsWith('msg_err_') && (m.values?.count ?? 0) > 0)
+        .map(([name, m]) => [name.slice(8), m.values.count]),
+    ),
+  },
   latencyMs: { p50: round(ack.med), p95: round(ack['p(95)']), p99: round(ack['p(99)']), max: round(ack.max) },
   connectMs: { p50: round(v('connect_ms').med), p95: round(v('connect_ms')['p(95)']) },
   errorRate: round((errorRate ?? 0) * 100),
@@ -80,6 +90,12 @@ const md = [
   `| Messages sent / received | ${sent} / ${report.messages.received} |`,
   `| Server CPU / memory peak | ${report.server.cpuPeak}% / ${report.server.memPeak}% |`,
   `| Connections peak | ${report.server.connectionsPeak} |`,
+  ...whyFailed(report.messages.errors),
 ].join('\n');
 writeFileSync(new URL('report.md', dir), md + '\n');
 console.log(md);
+
+function whyFailed(errors) {
+  const list = Object.entries(errors ?? {}).sort((a, b) => b[1] - a[1]);
+  return list.length ? ['', `Why messages failed: ${list.map(([e, n]) => `${e} ${n}`).join(', ')}`] : [];
+}

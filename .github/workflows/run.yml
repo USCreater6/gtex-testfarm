@@ -1,6 +1,7 @@
 # Load run against the TEST server only (never the live server).
 # smoke = 10 users for 80 s, starts by itself on every new build.
 # heavy = 100 → 1k → 5k → 10k → 15k users, by hand (dashboard) or weekly (Sunday 2 AM), only inside quiet time (2–5 AM India time).
+# Every run makes its own brand-new demo accounts first (prefix tr<run>_), tests on them, then deletes them.
 # Auto-stop: the watchdog stops k6 on high CPU/RAM/server delay, the kill switch, quiet time ending,
 # or the server going silent. k6 itself stops on the error and delay limits in config/limits.json.
 name: Load run
@@ -42,6 +43,8 @@ jobs:
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
       app_version: ${{ steps.plan.outputs.app_version }}
+      prefix: ${{ steps.plan.outputs.prefix }}
+      accounts: ${{ steps.plan.outputs.accounts }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -53,6 +56,13 @@ jobs:
             echo "::error::Heavy runs only start inside quiet time (see config/limits.json). Queue it from the dashboard and it starts tonight."
             exit 1
           fi
+      - name: Stop once the demo-account goal is reached
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          FARM_GOAL: ${{ vars.FARM_GOAL }}
+        run: bash scripts/goal-check.sh
       - name: Never the live server
         env:
           TEST_API_URL: ${{ secrets.TEST_API_URL }}
@@ -85,16 +95,49 @@ jobs:
           # Inputs reach the shell only as environment values, never pasted into the script.
           KIND: ${{ inputs.kind }}
           SHARDS_IN: ${{ inputs.shards }}
+          MAX_IN: ${{ inputs.max_users }}
         run: |
           if [ "$KIND" = heavy ] && [[ "$SHARDS_IN" =~ ^[0-9]{1,2}$ ]]; then N="$SHARDS_IN"; else N=1; fi
           [ "$N" -ge 1 ] 2>/dev/null || N=1
           [ "$N" -le 15 ] || N=15
           echo "shards=$(node -e "console.log(JSON.stringify([...Array($N).keys()]))")" >> "$GITHUB_OUTPUT"
+          [[ "$MAX_IN" =~ ^[0-9]{1,6}$ ]] || MAX_IN=0
+          if [ "$KIND" = heavy ]; then PROFILE=steps; else PROFILE=smoke; fi
+          echo "prefix=tr$(node -p "Number(process.env.GITHUB_RUN_ID).toString(36)")_" >> "$GITHUB_OUTPUT"
+          echo "accounts=$(node scripts/plan-accounts.mjs "$PROFILE" "$N" "$MAX_IN")" >> "$GITHUB_OUTPUT"
           V="$(aws s3 cp "s3://$BUCKET/builds/web/latest.json" - --endpoint-url "$R2_ENDPOINT" 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);console.log(j.version+"-"+j.sha)}catch{console.log("unknown")}})')"
           echo "app_version=${V:-unknown}" >> "$GITHUB_OUTPUT"
+      - name: Show the run as going on now (admin desk)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          TEST_API_URL: ${{ secrets.TEST_API_URL }}
+          TEST_KEY: ${{ secrets.TEST_KEY }}
+          FARM_GOAL: ${{ vars.FARM_GOAL }}
+        run: bash scripts/farm-state.sh start "${{ github.run_id }}" load || true
+
+  accounts:
+    # Brand-new demo accounts for this run only, paired as contacts (no run ever reuses an account).
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22 }
+      - name: Make this run's demo accounts
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          TEST_API_URL: ${{ secrets.TEST_API_URL }}
+          TEST_KEY: ${{ secrets.TEST_KEY }}
+          TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
+        run: bash scripts/accounts.sh make "${{ needs.gate.outputs.prefix }}" "${{ needs.gate.outputs.accounts }}" 0
 
   load:
-    needs: gate
+    needs: [gate, accounts]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -120,6 +163,7 @@ jobs:
           K6_CLOUD_TOKEN: ${{ secrets.K6_CLOUD_TOKEN }}
           CLOUD_STACK_ID: ${{ vars.K6_CLOUD_STACK_ID }}
           RUN_KIND: ${{ inputs.kind }}
+          PREFIX: ${{ needs.gate.outputs.prefix }}
           CLOUD_PROJECT_ID: ${{ vars.K6_CLOUD_PROJECT_ID }}
         run: |
           # Grafana Cloud k6 (optional): newer k6 needs the stack ID; the project ID picks where runs land.
@@ -188,22 +232,40 @@ jobs:
           aws s3 cp "s3://$BUCKET/runs/index.json" index.json --endpoint-url "$R2_ENDPOINT" 2>/dev/null || echo '[]' > index.json
           node scripts/run-index.mjs index.json results/report.json "$REASON" "${{ github.run_id }}"
           aws s3 cp index.json "s3://$BUCKET/runs/index.json" --endpoint-url "$R2_ENDPOINT" --content-type application/json
-      - name: Test user numbers for the admin desk
+
+  cleanup:
+    # Delete this run's demo accounts, add how many it tested to the running total, refresh the admin desk numbers.
+    needs: [gate, accounts, load, report]
+    if: always() && needs.gate.result == 'success'
+    runs-on: ubuntu-24.04
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      TEST_API_URL: ${{ secrets.TEST_API_URL }}
+      TEST_KEY: ${{ secrets.TEST_KEY }}
+      FARM_GOAL: ${{ vars.FARM_GOAL }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22 }
+      - name: Delete this run's demo accounts
+        run: bash scripts/accounts.sh clean "${{ needs.gate.outputs.prefix }}"
+      - name: Count the demo accounts this run tested
         if: always()
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: auto
-          TEST_API_URL: ${{ secrets.TEST_API_URL }}
-          TEST_KEY: ${{ secrets.TEST_KEY }}
-          APP_PREFIX: ${{ vars.APP_PREFIX || 'tp' }}
+          LOAD_RESULT: ${{ needs.load.result }}
         run: |
-          node scripts/summary.mjs index.json summary.json || exit 0
-          aws s3 cp summary.json "s3://$BUCKET/state/summary.json" --endpoint-url "$R2_ENDPOINT" --content-type application/json
+          # Tested = the most users that were connected at once (each one its own fresh account).
+          N=0
+          if [ "$LOAD_RESULT" = success ] || [ "$LOAD_RESULT" = failure ]; then
+            N="$(aws s3 cp "s3://$BUCKET/runs/${{ github.run_id }}/report.json" - --endpoint-url "$R2_ENDPOINT" 2>/dev/null | node -p 'Math.max(0, Math.round(JSON.parse(require("fs").readFileSync(0)).maxUsers || 0))' 2>/dev/null || echo 0)"
+          fi
+          bash scripts/farm-state.sh end "${{ github.run_id }}" load "$N"
 
   stop-server:
     # Test server on demand: stop it after the run unless another farm run is waiting.
-    needs: [gate, load, report]
+    needs: [gate, accounts, load, report, cleanup]
     if: always()
     runs-on: ubuntu-24.04
     steps:

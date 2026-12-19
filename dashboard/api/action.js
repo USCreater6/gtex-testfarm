@@ -24,12 +24,22 @@ async function testInstanceId() {
   return id;
 }
 
+/** True once the farm has tested its goal of demo accounts: then nothing may start the test server or a run. */
+async function goalReached() {
+  const s = (await r2Json('state/summary.json', null)) ?? {};
+  return Number.isInteger(s.testedTotal) && s.testedTotal >= (Number.isInteger(s.goal) ? s.goal : 20000);
+}
+const STARTS = new Set(['smoke', 'heavy', 'devices', 'robo', 'seed']);
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).end();
   if (!guard(req, res)) return;
   const b = body(req);
   const farm = process.env.FARM_REPO;
   try {
+    if ((STARTS.has(b.do) || (b.do === 'server' && b.action !== 'stop')) && (await goalReached())) {
+      return res.status(409).json({ error: 'The farm reached its demo-account goal and is stopped. Raise FARM_GOAL in the farm repo to turn it back on.' });
+    }
     switch (b.do) {
       case 'kill':
         return res.json(await testApi('/test/kill', { on: Boolean(b.on) }));
