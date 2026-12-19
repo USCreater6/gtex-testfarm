@@ -5,6 +5,8 @@
 # from the dashboard (queue/heavy.json) when quiet time begins (2 AM India time), and a weekly
 # heavy run every Sunday at 2 AM India time. Everything stops once the farm has tested FARM_GOAL demo
 # accounts (20,000 by default); raise the repository variable FARM_GOAL to turn it back on.
+# GitHub starts timed jobs only when it has spare capacity and often skips them, so the dashboard's
+# hourly backup timer (dashboard/api/tick.js) also starts this workflow when it has not run for a while.
 name: Watch for new versions
 
 on:
@@ -12,7 +14,12 @@ on:
     - cron: '*/30 * * * *'
     - cron: '35 20 * * *'   # 02:05 India time: queued heavy runs
     - cron: '40 20 * * 6'   # Sunday 02:10 India time: weekly heavy run
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      weekly_heavy:
+        description: Also start this week's heavy run (the dashboard's backup timer sets this on Sunday night)
+        type: boolean
+        default: false
 
 permissions:
   actions: write
@@ -83,9 +90,14 @@ jobs:
           [[ "$MAX" =~ ^[0-9]{1,6}$ ]] || MAX=0
           gh workflow run run.yml -R "$GITHUB_REPOSITORY" -f kind=heavy -f shards="$SHARDS" -f max_users="$MAX" -f reason="queued heavy"
       - name: Weekly heavy run (Sunday 2 AM India time)
-        if: steps.goal.outputs.go == '1' && github.event.schedule == '40 20 * * 6'
+        if: steps.goal.outputs.go == '1' && (github.event.schedule == '40 20 * * 6' || inputs.weekly_heavy)
         run: |
           node scripts/quiet-time.mjs || { echo "Not quiet time"; exit 0; }
+          # Once per week: a mark in R2 for this Sunday (India date) stops the backup timer starting it twice.
+          WEEK="$(TZ=Asia/Kolkata date +%F)"
+          if aws s3 ls "s3://$BUCKET/state/weekly/$WEEK.json" --endpoint-url "$R2_ENDPOINT" >/dev/null 2>&1; then echo "This week's heavy run already started"; exit 0; fi
           BUSY="$(gh run list -R "$GITHUB_REPOSITORY" --workflow run.yml --json status -q '[.[] | select(.status != "completed")] | length')"
           if [ "${BUSY:-0}" != "0" ]; then echo "A load run is already going tonight, skipping the weekly one"; exit 0; fi
+          echo "{\"at\":\"$(date -u +%FT%TZ)\"}" > weekly.json
+          aws s3 cp weekly.json "s3://$BUCKET/state/weekly/$WEEK.json" --endpoint-url "$R2_ENDPOINT" --content-type application/json
           gh workflow run run.yml -R "$GITHUB_REPOSITORY" -f kind=heavy -f shards=8 -f max_users=0 -f reason="weekly heavy"

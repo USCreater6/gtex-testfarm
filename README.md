@@ -42,6 +42,9 @@ results on one dashboard. The live server and real accounts are never used.
   and the public page `/api/count` on the dashboard show the total and the 20,000 goal.
 - **Stops at the goal.** Once 20,000 demo accounts are tested, every run (automatic or by hand) stops
   before it starts. To turn the farm back on, set the repository variable `FARM_GOAL` to a higher number.
+- **Backup timer.** GitHub often skips timed jobs, so the dashboard's `/api/tick` (Vercel cron, once an
+  hour) starts the watch workflow when it has not run for 25 minutes, and on Sunday 2–5 AM India time
+  starts the weekly heavy run if GitHub missed it (once per week, marked in `state/weekly/`).
 - **Weekly heavy run.** `watch.yml` also starts one heavy run every Sunday at about 2:10 AM India time,
   unless a load run is already going. Phones still run on every new version.
 - **Rate limits stay on.** Only requests carrying the test key skip them; nothing is switched off.
