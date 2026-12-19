@@ -12,10 +12,13 @@
 //   DASH_AWS_ACCESS_KEY_ID, DASH_AWS_SECRET_ACCESS_KEY      AWS IAM user with testfarm-dashboard-policy.json
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { S3Client, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
-import { EC2Client } from '@aws-sdk/client-ec2';
+import { EC2Client, DescribeInstancesCommand } from '@aws-sdk/client-ec2';
+import { lookup } from 'node:dns/promises';
 
 export const BUCKET = 'gtex-testfarm';
 const LIVE_HOST = 'api.gtex.gaurilabs.com';
+/** The only address the test key may ever be sent to (set TEST_API_HOST to change it). */
+const TEST_HOST = (process.env.TEST_API_HOST ?? 'test-api.gtex.gaurilabs.com').toLowerCase();
 
 const h = (s) => createHash('sha256').update(String(s)).digest();
 
@@ -40,12 +43,38 @@ export function body(req) {
 
 function testBase() {
   const u = new URL(process.env.TEST_API_URL ?? 'https://invalid.local');
-  if (u.hostname === LIVE_HOST) throw new Error('TEST_API_URL points at the live server');
+  const host = u.hostname.toLowerCase().replace(/\.$/, '');
+  if (host === LIVE_HOST) throw new Error('TEST_API_URL points at the live server');
+  // An exact allow-list: no IP addresses, trailing dots or other names that could reach the live server.
+  if (host !== TEST_HOST) throw new Error('TEST_API_URL is not the test server address');
   if (u.protocol !== 'https:') throw new Error('TEST_API_URL must be https');
   return u.origin;
 }
 
+let pinned = { at: 0, ok: false };
+/**
+ * The test server gets a new public IP every start, and AWS hands the old one to someone else. Before the
+ * test key leaves this function, the name must point at the running test server's own address.
+ */
+async function addressIsOurs() {
+  if (Date.now() - pinned.at < 30_000) return pinned.ok;
+  let ok = false;
+  try {
+    const out = await ec2().send(
+      new DescribeInstancesCommand({ Filters: [{ Name: 'tag:gtex-role', Values: ['test'] }, { Name: 'instance-state-name', Values: ['running'] }] }),
+    );
+    const ip = out.Reservations?.[0]?.Instances?.[0]?.PublicIpAddress;
+    const got = await lookup(new URL(testBase()).hostname, { all: true });
+    ok = Boolean(ip) && got.some((a) => a.address === ip);
+  } catch {
+    ok = false;
+  }
+  pinned = { at: Date.now(), ok };
+  return ok;
+}
+
 export async function testApi(path, payload) {
+  if (!(await addressIsOurs())) throw new Error('The test server address does not point at the running test server yet');
   const r = await fetch(testBase() + path, {
     method: payload === undefined ? 'GET' : 'POST',
     headers: { 'content-type': 'application/json', 'x-gtex-test-key': process.env.TEST_KEY ?? '' },

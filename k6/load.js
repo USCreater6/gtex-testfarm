@@ -140,5 +140,7 @@ export default function (data) {
 }
 
 export function handleSummary(data) {
-  return { 'results/k6-summary.json': JSON.stringify(data, null, 2) };
+  // setup_data holds every test session's access and refresh tokens: never written to a file.
+  const { setup_data: _tokens, ...safe } = data;
+  return { 'results/k6-summary.json': JSON.stringify(safe, null, 2) };
 }

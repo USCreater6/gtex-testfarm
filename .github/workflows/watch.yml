@@ -31,22 +31,26 @@ jobs:
     if: vars.FARM_ON == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Look for new versions
         id: seen
         env:
           MEDIA_BUCKET: ${{ vars.MEDIA_BUCKET || 'gtex-media' }}
-          # A separate read-only key for the live media bucket (falls back to the farm key).
+          # A separate read-only key for the live media bucket. No fallback to the farm key: that key must
+          # never be able to reach the live bucket.
           MEDIA_KEY_ID: ${{ secrets.MEDIA_R2_ACCESS_KEY_ID }}
           MEDIA_KEY_SECRET: ${{ secrets.MEDIA_R2_SECRET_ACCESS_KEY }}
         run: |
           get() { aws s3 cp "s3://$BUCKET/$1" - --endpoint-url "$R2_ENDPOINT" 2>/dev/null || true; }
           WEB="$(get builds/web/latest.json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).key)}catch{console.log("")}})')"
           APK="$(get builds/android/latest.json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).key)}catch{console.log("")}})')"
-          REL="$(AWS_ACCESS_KEY_ID="${MEDIA_KEY_ID:-$AWS_ACCESS_KEY_ID}" AWS_SECRET_ACCESS_KEY="${MEDIA_KEY_SECRET:-$AWS_SECRET_ACCESS_KEY}" aws s3 ls "s3://$MEDIA_BUCKET/apk/versions/" --endpoint-url "$R2_ENDPOINT" 2>/dev/null | sort | tail -n1 | awk '{print $4}')"
+          REL=""
+          if [ -n "$MEDIA_KEY_ID" ] && [ -n "$MEDIA_KEY_SECRET" ]; then
+            REL="$(AWS_ACCESS_KEY_ID="$MEDIA_KEY_ID" AWS_SECRET_ACCESS_KEY="$MEDIA_KEY_SECRET" aws s3 ls "s3://$MEDIA_BUCKET/apk/versions/" --endpoint-url "$R2_ENDPOINT" 2>/dev/null | sort | tail -n1 | awk '{print $4}')"
+          fi
           NOW="$WEB|$APK|$REL"
           OLD="$(get state/seen.txt)"
-          echo "now=$NOW old=$OLD"
+          echo "new version check: $([ "$NOW" != "$OLD" ] && echo changed || echo same)"
           if [ -n "$NOW" ] && [ "$NOW" != "||" ] && [ "$NOW" != "$OLD" ]; then
             echo "$NOW" > seen.txt
             aws s3 cp seen.txt "s3://$BUCKET/state/seen.txt" --endpoint-url "$R2_ENDPOINT"
@@ -65,6 +69,9 @@ jobs:
           SHARDS="$(echo "$Q" | node -p 'JSON.parse(require("fs").readFileSync(0)).shards ?? 8')"
           MAX="$(echo "$Q" | node -p 'JSON.parse(require("fs").readFileSync(0)).maxUsers ?? 0')"
           aws s3 rm "s3://$BUCKET/queue/heavy.json" --endpoint-url "$R2_ENDPOINT"
+          # The queue file comes from the bucket: only plain small numbers go on.
+          [[ "$SHARDS" =~ ^[0-9]{1,2}$ ]] || SHARDS=8
+          [[ "$MAX" =~ ^[0-9]{1,6}$ ]] || MAX=0
           gh workflow run run.yml -R "$GITHUB_REPOSITORY" -f kind=heavy -f shards="$SHARDS" -f max_users="$MAX" -f reason="queued heavy"
       - name: Weekly heavy run (Sunday 2 AM India time)
         if: github.event.schedule == '40 20 * * 6'
