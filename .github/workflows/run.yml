@@ -56,6 +56,13 @@ jobs:
             echo "::error::Heavy runs only start inside quiet time (see config/limits.json). Queue it from the dashboard and it starts tonight."
             exit 1
           fi
+      - name: Stop once the demo-account goal is reached
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          FARM_GOAL: ${{ vars.FARM_GOAL }}
+        run: bash scripts/goal-check.sh
       - name: Never the live server
         env:
           TEST_API_URL: ${{ secrets.TEST_API_URL }}
@@ -107,6 +114,7 @@ jobs:
           AWS_DEFAULT_REGION: auto
           TEST_API_URL: ${{ secrets.TEST_API_URL }}
           TEST_KEY: ${{ secrets.TEST_KEY }}
+          FARM_GOAL: ${{ vars.FARM_GOAL }}
         run: bash scripts/farm-state.sh start "${{ github.run_id }}" load || true
 
   accounts:
@@ -236,6 +244,7 @@ jobs:
       AWS_DEFAULT_REGION: auto
       TEST_API_URL: ${{ secrets.TEST_API_URL }}
       TEST_KEY: ${{ secrets.TEST_KEY }}
+      FARM_GOAL: ${{ vars.FARM_GOAL }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4

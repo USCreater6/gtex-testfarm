@@ -40,6 +40,8 @@ results on one dashboard. The live server and real accounts are never used.
   The seed tool comes from GM1's build (R2 `tools/seed.mjs`), because real device keys need GM1's app code.
 - **Demo accounts tested.** Each run adds how many accounts it tested to `state/tested/`; the admin desk
   and the public page `/api/count` on the dashboard show the total and the 20,000 goal.
+- **Stops at the goal.** Once 20,000 demo accounts are tested, every run (automatic or by hand) stops
+  before it starts. To turn the farm back on, set the repository variable `FARM_GOAL` to a higher number.
 - **Weekly heavy run.** `watch.yml` also starts one heavy run every Sunday at about 2:10 AM India time,
   unless a load run is already going. Phones still run on every new version.
 - **Rate limits stay on.** Only requests carrying the test key skip them; nothing is switched off.

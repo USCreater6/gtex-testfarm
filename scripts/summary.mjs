@@ -6,7 +6,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-export const GOAL = 20000;
+export const GOAL = /^\d{1,7}$/.test(process.env.FARM_GOAL ?? '') ? Number(process.env.FARM_GOAL) : 20000;
 const STALE_MS = 6 * 3600_000; // a run that never cleared its flag (cancelled hard) stops counting as running
 
 const dir = process.argv[2] ?? '.';
@@ -27,7 +27,8 @@ const running = files(path.join(dir, 'running'))
   .map((r) => ({ kind: r.kind === 'phones' ? 'phones' : 'load', since: r.since }));
 
 const prev = json(path.join(dir, 'prev.json'), {});
-const goalReachedAt = prev.goalReachedAt ?? (testedTotal >= GOAL ? new Date().toISOString() : null);
+// A raised goal (FARM_GOAL) clears the old "reached" time, so the farm runs again until the new goal.
+const goalReachedAt = testedTotal < GOAL ? null : prev.goal === GOAL && prev.goalReachedAt ? prev.goalReachedAt : new Date().toISOString();
 
 let lastRun = null;
 const [r] = json(path.join(dir, 'index.json'), []);
