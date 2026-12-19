@@ -7,12 +7,125 @@
           "key": "Content-Security-Policy",
           "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob: https://*.r2.cloudflarestorage.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
         },
-        { "key": "X-Frame-Options", "value": "DENY" },
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "no-referrer" },
-        { "key": "Strict-Transport-Security", "value": "max-age=31536000" },
-        { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=31536000"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
       ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/tick",
+      "schedule": "5 0 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 1 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 2 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 3 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 4 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 5 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 6 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 7 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 8 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 9 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 10 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 11 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 12 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 13 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 14 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 15 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 16 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 17 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 18 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 19 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 20 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 21 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 22 * * *"
+    },
+    {
+      "path": "/api/tick",
+      "schedule": "5 23 * * *"
     }
   ]
 }
