@@ -43,8 +43,8 @@ jobs:
       shards: ${{ steps.plan.outputs.shards }}
       app_version: ${{ steps.plan.outputs.app_version }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22 }
       - name: Heavy runs only in quiet time
         if: inputs.kind == 'heavy'
@@ -82,8 +82,11 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
+          # Inputs reach the shell only as environment values, never pasted into the script.
+          KIND: ${{ inputs.kind }}
+          SHARDS_IN: ${{ inputs.shards }}
         run: |
-          if [ "${{ inputs.kind }}" = heavy ]; then N="${{ inputs.shards }}"; else N=1; fi
+          if [ "$KIND" = heavy ] && [[ "$SHARDS_IN" =~ ^[0-9]{1,2}$ ]]; then N="$SHARDS_IN"; else N=1; fi
           [ "$N" -ge 1 ] 2>/dev/null || N=1
           [ "$N" -le 15 ] || N=15
           echo "shards=$(node -e "console.log(JSON.stringify([...Array($N).keys()]))")" >> "$GITHUB_OUTPUT"
@@ -99,10 +102,10 @@ jobs:
       matrix:
         shard: ${{ fromJson(needs.gate.outputs.shards) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22 }
-      - uses: grafana/setup-k6-action@v1
+      - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1
       - name: Run k6 with the watchdog
         env:
           API_URL: ${{ secrets.TEST_API_URL }}
@@ -148,7 +151,7 @@ jobs:
           node report/report.mjs
           mkdir -p "shard/${{ matrix.shard }}"
           cp results/report.json results/k6.log results/timeline.json "shard/${{ matrix.shard }}/" 2>/dev/null || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: shard-${{ matrix.shard }}
@@ -160,10 +163,10 @@ jobs:
     if: always() && needs.gate.result == 'success'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22 }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: shard-*
           path: results/shards
@@ -204,7 +207,7 @@ jobs:
     if: always()
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Stop the test server
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}

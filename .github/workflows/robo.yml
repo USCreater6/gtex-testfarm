@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-24.04
     if: ${{ vars.FIREBASE_PROJECT != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Start the test server if it is off
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -42,10 +42,10 @@ jobs:
           aws s3 cp "s3://$BUCKET/builds/android/latest.json" latest.json --endpoint-url "$R2_ENDPOINT"
           KEY="$(node -p 'require("./latest.json").key')"
           aws s3 cp "s3://$BUCKET/$KEY" gtex-test.apk --endpoint-url "$R2_ENDPOINT"
-      - uses: google-github-actions/auth@v2
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
           credentials_json: ${{ secrets.FIREBASE_SA_KEY }}
-      - uses: google-github-actions/setup-gcloud@v2
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
       - name: Robo on virtual phones (latest Android first)
         env:
           TEST_USER: ${{ vars.ROBO_USERNAME }}
@@ -76,7 +76,7 @@ jobs:
     if: always() && needs.robo.result != 'skipped'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Stop the test server
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}

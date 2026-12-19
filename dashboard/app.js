@@ -135,7 +135,7 @@
       ? runs
           .map(
             (r) =>
-              `<tr data-id="${esc(r.runId)}" data-kind="${esc(r.kind)}" style="cursor:pointer"><td>${esc(ist(r.at))}</td><td>${esc(r.kind === 'devices' ? 'Phones' : r.profile)}</td><td>${esc(r.reason)}</td><td>${r.kind === 'devices' ? `${r.passed}/${(r.passed || 0) + (r.failed || 0)} phones` : `${fmt(r.maxUsers)} users`}</td><td>${esc(r.result)}</td></tr>`,
+              `<tr data-id="${esc(r.runId)}" data-kind="${esc(r.kind)}" style="cursor:pointer"><td>${esc(ist(r.at))}</td><td>${esc(r.kind === 'devices' ? 'Phones' : r.profile)}</td><td>${esc(r.reason)}</td><td>${r.kind === 'devices' ? `${Number(r.passed) || 0}/${(Number(r.passed) || 0) + (Number(r.failed) || 0)} phones` : `${esc(fmt(Number(r.maxUsers) || 0))} users`}</td><td>${esc(r.result)}</td></tr>`,
           )
           .join('')
       : '<tr><td colspan="5" class="mut">No runs yet.</td></tr>';
@@ -385,7 +385,7 @@
       const pass = r.features.filter((f) => !f.fail).length;
       $('ftTitle').textContent = `${pass} of ${r.features.length} features pass`;
       $('ftNote').textContent = `Phone run ${ist(r.at)} · ${r.passed}/${r.passed + r.failed} phones passed`;
-      $('ft').innerHTML = r.features.map((f) => `<tr><td>${esc(f.feature)}</td><td>${f.pass}</td><td>${f.fail}</td><td>${esc(f.devices.join(', '))}</td></tr>`).join('');
+      $('ft').innerHTML = r.features.map((f) => `<tr><td>${esc(f.feature)}</td><td>${Number(f.pass) || 0}</td><td>${Number(f.fail) || 0}</td><td>${esc(f.devices.join(', '))}</td></tr>`).join('');
       $('checks').textContent = r.checks.map((c) => `${c.ok ? 'ok  ' : 'FAIL'}  ${c.check}: ${c.value ?? 'n/a'}`).join('\n');
     } catch (e) {
       $('ftNote').textContent = e.message;
