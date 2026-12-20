@@ -6,7 +6,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-export const GOAL = /^\d{1,7}$/.test(process.env.FARM_GOAL ?? '') ? Number(process.env.FARM_GOAL) : 20000;
+export const GOAL = /^\d{1,7}$/.test(process.env.FARM_GOAL ?? '') ? Number(process.env.FARM_GOAL) : 25000;
 const STALE_MS = 6 * 3600_000; // a run that never cleared its flag (cancelled hard) stops counting as running
 
 const dir = process.argv[2] ?? '.';

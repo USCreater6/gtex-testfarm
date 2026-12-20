@@ -18,8 +18,8 @@
     "crashes": 0
   },
   "quietTime": {
-    "from": "02:00",
-    "to": "05:00",
+    "from": "00:00",
+    "to": "23:59",
     "timeZone": "Asia/Kolkata"
   },
   "messageEverySeconds": 5,
