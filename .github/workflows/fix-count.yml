@@ -1,0 +1,39 @@
+# Corrects how many demo accounts one past run counts toward the goal (for example after a change in
+# what counts). By hand only. Then the admin desk and /api/count show the new total.
+name: Correct a run's demo-account count
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The farm run's id (number in its GitHub address)
+        required: true
+      kind:
+        description: load or phones
+        type: choice
+        options: [load, phones]
+        default: load
+      accounts:
+        description: Demo accounts it should count
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  fix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Correct the count
+        env:
+          BUCKET: gtex-testfarm
+          R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          FARM_GOAL: ${{ vars.FARM_GOAL }}
+          RUN_IN: ${{ inputs.run_id }}
+          KIND_IN: ${{ inputs.kind }}
+          N_IN: ${{ inputs.accounts }}
+        run: bash scripts/farm-state.sh set "$RUN_IN" "$KIND_IN" "$N_IN"

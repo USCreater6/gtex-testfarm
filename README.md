@@ -38,7 +38,7 @@ results on one dashboard. The live server and real accounts are never used.
 - **New demo accounts every run.** Each load or phone run first makes brand-new demo accounts for
   itself (prefix `tr<run>_` or `td<run>_`), tests on them, then deletes them. No run reuses an account.
   The seed tool comes from GM1's build (R2 `tools/seed.mjs`), because real device keys need GM1's app code.
-- **Demo accounts tested.** Each run adds how many accounts it tested to `state/tested/`; the admin desk
+- **Demo accounts tested.** Each run adds every fresh account it made (chosen Dec 20) to `state/tested/`; the admin desk
   and the public page `/api/count` on the dashboard show the total and the 20,000 goal.
 - **Stops at the goal.** Once 20,000 demo accounts are tested, every run (automatic or by hand) stops
   before it starts. To turn the farm back on, set the repository variable `FARM_GOAL` to a higher number.

@@ -49,6 +49,7 @@ jobs:
     outputs:
       matrix: ${{ steps.p.outputs.matrix }}
       prefix: ${{ steps.p.outputs.prefix }}
+      made: ${{ steps.make.outcome == 'success' && steps.p.outputs.accounts || '0' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -83,6 +84,7 @@ jobs:
       - name: Show the run as going on now (admin desk)
         run: bash scripts/farm-state.sh start "${{ github.run_id }}" phones || true
       - name: Make this run's demo accounts
+        id: make
         run: bash scripts/accounts.sh make "${{ steps.p.outputs.prefix }}" "${{ steps.p.outputs.accounts }}" "${{ steps.p.outputs.accounts }}"
 
   device:
@@ -250,9 +252,11 @@ jobs:
         run: bash scripts/accounts.sh clean "${{ needs.plan.outputs.prefix }}"
       - name: Count the demo accounts this run tested
         if: always()
+        env:
+          MADE: ${{ needs.plan.outputs.made }}
         run: |
-          # Tested = devices that ran their tests, each signed in with its own fresh account.
-          N="$(aws s3 cp "s3://$BUCKET/devices/${{ github.run_id }}/summary.json" - --endpoint-url "$R2_ENDPOINT" 2>/dev/null | node -p 'const j=JSON.parse(require("fs").readFileSync(0)); (j.passed||0)+(j.failed||0)' 2>/dev/null || echo 0)"
+          # Counted = every fresh demo account made for this run (your choice, Dec 20).
+          N=0; [[ "$MADE" =~ ^[0-9]{1,6}$ ]] && N="$MADE"
           bash scripts/farm-state.sh end "${{ github.run_id }}" phones "$N"
 
   stop-server:
