@@ -254,13 +254,12 @@ jobs:
       - name: Count the demo accounts this run tested
         if: always()
         env:
-          LOAD_RESULT: ${{ needs.load.result }}
+          ACCOUNTS_RESULT: ${{ needs.accounts.result }}
+          MADE: ${{ needs.gate.outputs.accounts }}
         run: |
-          # Tested = the most users that were connected at once (each one its own fresh account).
+          # Counted = every fresh demo account made for this run (your choice, Dec 20), 0 if making them failed.
           N=0
-          if [ "$LOAD_RESULT" = success ] || [ "$LOAD_RESULT" = failure ]; then
-            N="$(aws s3 cp "s3://$BUCKET/runs/${{ github.run_id }}/report.json" - --endpoint-url "$R2_ENDPOINT" 2>/dev/null | node -p 'Math.max(0, Math.round(JSON.parse(require("fs").readFileSync(0)).maxUsers || 0))' 2>/dev/null || echo 0)"
-          fi
+          if [ "$ACCOUNTS_RESULT" = success ] && [[ "$MADE" =~ ^[0-9]{1,6}$ ]]; then N="$MADE"; fi
           bash scripts/farm-state.sh end "${{ github.run_id }}" load "$N"
 
   stop-server:
