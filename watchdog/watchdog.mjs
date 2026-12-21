@@ -11,6 +11,16 @@ import { inQuietTime } from '../scripts/quiet-time.mjs';
 const limits = JSON.parse(readFileSync(new URL('../config/limits.json', import.meta.url)));
 const API = (process.env.API_URL || '').replace(/\/+$/, '');
 const KEY = process.env.TEST_KEY || '';
+// The test key goes only to the test server's own name (or this machine): exact allow-list.
+{
+  const u = new URL(API || 'https://invalid.local');
+  const host = u.hostname.toLowerCase().replace(/\.$/, '');
+  const want = (process.env.TEST_API_HOST || 'test-api.gtex.gaurilabs.com').toLowerCase();
+  if (!(u.protocol === 'https:' && host === want) && !(u.protocol === 'http:' && host === '127.0.0.1')) {
+    console.error(`watchdog: API_URL must be https://${want}`);
+    process.exit(1);
+  }
+}
 const K6 = process.env.K6_API || 'http://127.0.0.1:6565';
 const HEAVY = process.env.HEAVY === '1';
 const OUT = new URL('../results/', import.meta.url);

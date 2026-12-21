@@ -63,5 +63,10 @@ case "${1:-}" in
     echo "Stopping $ID"
     aws ec2 stop-instances --instance-ids "$ID" >/dev/null
     ;;
-  *) echo "usage: server.sh start|stop"; exit 2 ;;
+  check)
+    # Before a job sends the test key: the name must point at the running test server's own IP.
+    if dns_is_ours; then echo "Test server address checked"; exit 0; fi
+    echo "::error::$TEST_HOST does not point at the running test server. Not sending the test key."; exit 1
+    ;;
+  *) echo "usage: server.sh start|stop|check"; exit 2 ;;
 esac

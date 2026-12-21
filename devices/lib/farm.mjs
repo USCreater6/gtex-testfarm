@@ -8,8 +8,11 @@ export function env() {
   const password = process.env.TEST_PASSWORD ?? '';
   if (!api || !key || !password) throw new Error('TEST_API_URL, TEST_KEY and TEST_PASSWORD are needed');
   const u = new URL(api);
-  if (u.hostname === LIVE) throw new Error('Refusing to test against the live server');
-  if (u.protocol !== 'https:' && u.hostname !== '127.0.0.1') throw new Error('TEST_API_URL must be https');
+  const host = u.hostname.toLowerCase().replace(/\.$/, '');
+  if (host === LIVE) throw new Error('Refusing to test against the live server');
+  // Exact allow-list: the test key and password go only to the test server's own name (or this machine).
+  const want = (process.env.TEST_API_HOST || 'test-api.gtex.gaurilabs.com').toLowerCase();
+  if (!(u.protocol === 'https:' && host === want) && !(u.protocol === 'http:' && host === '127.0.0.1')) throw new Error(`TEST_API_URL must be https://${want}`);
   return { api, key, password, prefix: process.env.APP_PREFIX ?? 'tp' };
 }
 

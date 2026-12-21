@@ -9,6 +9,9 @@ const GAP_MS = 25 * 60_000;
 
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store');
+  // When CRON_SECRET is set in Vercel, Vercel's timer sends it and every other caller is turned away.
+  const secret = process.env.CRON_SECRET;
+  if (secret && req.headers.authorization !== `Bearer ${secret}`) return res.status(401).json({ error: 'locked' });
   const farm = process.env.FARM_REPO;
   if (!farm) return res.status(500).json({ error: 'FARM_REPO not set' });
   try {
