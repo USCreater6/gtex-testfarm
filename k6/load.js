@@ -24,8 +24,14 @@ const MAX_TARGET = Number(__ENV.MAX_TARGET || 0);
 const PREFIX = __ENV.PREFIX || '';
 const TAGS = { app_version: __ENV.APP_VERSION || 'unknown', platform: __ENV.PLATFORM || 'web', profile: PROFILE };
 
-if (!API.startsWith('https://') && !API.startsWith('http://127.0.0.1')) fail('API_URL must be the https address of the TEST server');
-if (API.includes('://api.gtex.gaurilabs.com')) fail('API_URL is the LIVE server. Stopped.');
+// Exact allow-list: only the test server's own name (or this machine). k6 has no URL class, so the host is
+// read with a pattern: scheme, host, then an optional port and path.
+const HOST_RE = /^(https?):\/\/([^/:?#]+)(:\d+)?(\/|$)/;
+const hm = HOST_RE.exec(API) || fail('API_URL is not a valid address');
+const apiHost = hm[2].toLowerCase().replace(/\.$/, '');
+const WANT_HOST = (__ENV.TEST_API_HOST || 'test-api.gtex.gaurilabs.com').toLowerCase();
+if (apiHost === 'api.gtex.gaurilabs.com') fail('API_URL is the LIVE server. Stopped.');
+if (!(hm[1] === 'https' && apiHost === WANT_HOST) && !(hm[1] === 'http' && apiHost === '127.0.0.1')) fail(`API_URL must be https://${WANT_HOST}`);
 
 const steps = (limits.profiles[PROFILE] || fail(`unknown PROFILE ${PROFILE}`)).filter((s) => !MAX_TARGET || s.target <= MAX_TARGET);
 const stages = [];

@@ -48,7 +48,16 @@ if (r) {
 }
 
 let testAccounts = Number.isInteger(prev.testAccounts) ? prev.testAccounts : 0;
-if (process.env.TEST_API_URL && process.env.TEST_KEY) {
+const testHostOk = (() => {
+  try {
+    const u = new URL(process.env.TEST_API_URL || '');
+    return u.protocol === 'https:' && u.hostname.toLowerCase() === (process.env.TEST_API_HOST || 'test-api.gtex.gaurilabs.com').toLowerCase();
+  } catch {
+    return false;
+  }
+})();
+// Only to the test server's exact name; otherwise the last known count stays.
+if (testHostOk && process.env.TEST_KEY) {
   try {
     const res = await fetch(process.env.TEST_API_URL.replace(/\/$/, '') + '/test/status', {
       headers: { 'x-gtex-test-key': process.env.TEST_KEY },

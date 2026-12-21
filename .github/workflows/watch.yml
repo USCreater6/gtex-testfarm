@@ -33,6 +33,11 @@ env:
   AWS_DEFAULT_REGION: auto
   GH_TOKEN: ${{ github.token }}
 
+# One check at a time: GitHub's timer and the Vercel backup timer can fire together.
+concurrency:
+  group: watch
+  cancel-in-progress: false
+
 jobs:
   watch:
     # Off until the repository variable FARM_ON is set to true (after setup).
