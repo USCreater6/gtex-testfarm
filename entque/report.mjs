@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync, existsSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 const dir = process.argv[2] || 'results';
-const STEPS = [1000, 2500, 5000, 10000, 20000, 35000, 50000].filter((t) => t <= Number(process.env.MAX_USERS || 50000));
+const STEPS = [100, 250, 500, 750, 1000, 1500, 2500, 5000, 10000, 20000, 35000, 50000].filter((t) => t <= Number(process.env.MAX_USERS || 50000));
 const shards = readdirSync(dir).filter((d) => existsSync(join(dir, d, 'summary.json')))
   .map((d) => JSON.parse(readFileSync(join(dir, d, 'summary.json'), 'utf8')));
 const rows = STEPS.map((users, i) => {
@@ -24,6 +24,10 @@ const md = ['### EntQue step-up load test (free Supabase plan)', '',
          : `It held every step it reached (up to ${rows.length ? rows[rows.length - 1].users.toLocaleString() : 0} users).`, '',
   '| Users | Requests | Unexpected errors | Slowest 5% (worst shard) |', '|---|---|---|---|',
   ...rows.map((r) => `| ${r.users.toLocaleString()} | ${r.reqs.toLocaleString()} | ${(r.errorRate * 100).toFixed(2)}% | ${Math.round(r.p95)} ms |`),
+  '', '| Call | Slowest 5% (worst shard) |', '|---|---|',
+  ...[...new Set(shards.flatMap((s) => Object.keys(s.metrics || {}).filter((k) => k.startsWith('http_req_duration{name:'))))]
+    .map((k) => [k.slice(23, -1), Math.max(...shards.map((s) => (s.metrics[k] || {})['p(95)'] || 0))])
+    .sort((a, b) => b[1] - a[1]).map(([n, v]) => `| ${n} | ${Math.round(v)} ms |`),
   '', `Shards reporting: ${shards.length}`].join('\n');
 console.log(md);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n');

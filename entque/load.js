@@ -1,7 +1,7 @@
 // EntQue step-up load test (k6 OSS), run from the GTex farm's free GitHub machines.
 // Separate from the GTex tests: it never calls a GTex server and uses none of GTex's accounts.
 // Plan picked Dec 22 (option C): EntQue's live Supabase on its free plan, users stepped up
-// 1k → 2.5k → 5k → 10k → 20k → 35k → 50k (split across shards) until it slows; it stops itself when
+// 100 → 250 → 500 → 750 → 1k → 1.5k → 2.5k → 5k → 10k → 20k → 35k → 50k (split across shards) until it slows; it stops itself when
 // more than 2% of requests fail or the slowest 5% take over 3 s. No video is downloaded.
 // Each shard makes 5 guest test accounts (marked loadtest=farm<run>) and deletes them at the end.
 // Env: SUPABASE_URL, SUPABASE_ANON_KEY, SHARD, SHARDS, MAX_USERS, RUN_ID.
@@ -20,7 +20,9 @@ const MAX_USERS = Math.min(50000, Number(__ENV.MAX_USERS || 50000));
 const RUN_ID = __ENV.RUN_ID || 'local';
 const ACCOUNTS = 5;
 
-const STEPS = [1000, 2500, 5000, 10000, 20000, 35000, 50000].filter((t) => t <= MAX_USERS);
+// fine steps first: the Dec 22 run slowed by 1,000 users, so this finds the exact point
+const STEPS = [100, 250, 500, 750, 1000, 1500, 2500, 5000, 10000, 20000, 35000, 50000].filter((t) => t <= MAX_USERS);
+const START_AT = Number(__ENV.START_AT || 0);   // unix seconds: every shard starts its steps together
 const RAMP = Number(__ENV.RAMP_SECONDS || 60), HOLD = Number(__ENV.HOLD_SECONDS || 120);
 const stages = [];
 for (const t of STEPS) {
@@ -34,6 +36,7 @@ const stepAt = (ms) => Math.min(STEPS.length - 1, Math.floor(ms / 1000 / (RAMP +
 const NAMES = ['config', 'profile', 'home rows', 'series list', 'banners', 'wallet', 'check-in status', 'ad status',
   'episode access', 'playback link'];
 const stepThresholds = {};
+NAMES.forEach((n) => { stepThresholds[`http_req_duration{name:${n}}`] = ['p(95)<100000']; });
 STEPS.forEach((t, i) => {
   stepThresholds[`http_req_duration{step:${i}}`] = ['p(95)<100000'];   // report lines only
   stepThresholds[`unexpected_errors{step:${i}}`] = ['rate<1'];
@@ -72,6 +75,11 @@ function setupCall(method, path, token, body) {
 }
 
 export function setup() {
+  if (START_AT) {
+    const wait = START_AT - Date.now() / 1000;
+    if (wait < -60) fail('This shard started too late to join the others. Stopped.');
+    if (wait > 0) sleep(wait - 15 > 0 ? wait - 15 : 0);   // make accounts in the last 15 s before the shared start
+  }
   const cfg = setupCall('GET', '/rest/v1/config?select=value&key=eq.terms_version');
   if (cfg.status !== 200) fail(`config ${cfg.status}`);
   const terms = cfg.json()[0].value;
@@ -85,6 +93,7 @@ export function setup() {
     sleep(1);
   }
   if (!accounts.length) fail('No test account could be made on this shard.');
+  if (START_AT) { const w = START_AT - Date.now() / 1000; if (w > 0) sleep(w); }
   console.log(`shard ${SHARD}: made ${accounts.length} test accounts, steps ${STEPS.join(' → ')} split over ${SHARDS} shards`);
   return { accounts };
 }
