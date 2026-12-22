@@ -1,0 +1,93 @@
+# EntQue step-up load test (separate from GTex: no GTex server, test, account or secret is used).
+# Run by hand: Actions > "EntQue load (step-up)" > Run workflow.
+# Steps 1k → 2.5k → 5k → 10k → 20k → 35k → 50k users against EntQue's live Supabase, split across shards,
+# stopping by itself when over 2% of requests fail or the slowest 5% take over 3 s. No video is downloaded.
+# The public Supabase key is read from the EntQue admin site (the same key the app ships with); nothing secret is needed.
+# Each shard makes 5 guest test accounts and deletes them at the end. Anything left: EntQue repo > Actions > Load test > cleanup.
+name: EntQue load (step-up)
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_users: { description: 'Stop the steps at this many users (max 50000)', default: '50000' }
+      shards: { description: 'Machines to split users across (1-20)', default: '20' }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: entque-load
+  cancel-in-progress: false
+
+env:
+  K6_NO_USAGE_REPORT: 'true'
+  SUPABASE_URL: https://saxfotgynzlxexypzyzc.supabase.co
+  ADMIN_SITE: https://entque-admin.vercel.app
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      shards: ${{ steps.p.outputs.shards }}
+    steps:
+      - id: p
+        env: { N_IN: '${{ inputs.shards }}' }
+        run: |
+          N=$(( N_IN < 1 ? 1 : (N_IN > 20 ? 20 : N_IN) ))
+          echo "shards=$(node -e "console.log(JSON.stringify([...Array($N).keys()]))")" >> "$GITHUB_OUTPUT"
+
+  load:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1
+      - name: Read the app's public Supabase key from the EntQue admin site
+        run: |
+          JS=$(curl -fsS "$ADMIN_SITE/" | grep -o '/assets/[^"]*\.js' | head -1)
+          KEY=""
+          for T in $(curl -fsS "$ADMIN_SITE$JS" | grep -o 'eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*' | sort -u); do
+            P=$(echo "$T" | cut -d. -f2 | tr '_-' '/+'); while [ $(( ${#P} % 4 )) -ne 0 ]; do P="$P="; done
+            if echo "$P" | base64 -d 2>/dev/null | jq -e '.role == "anon" and .ref == "saxfotgynzlxexypzyzc"' >/dev/null 2>&1; then KEY="$T"; fi
+          done
+          # newer projects use a publishable key instead of the JWT one
+          [ -n "$KEY" ] || KEY=$(curl -fsS "$ADMIN_SITE$JS" | grep -o 'sb_publishable_[A-Za-z0-9_-]*' | head -1)
+          [ -n "$KEY" ] || { echo "::error::Could not find the EntQue public key"; exit 1; }
+          echo "::add-mask::$KEY"
+          echo "SUPABASE_ANON_KEY=$KEY" >> "$GITHUB_ENV"
+      - name: Run k6
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+          MAX_USERS: ${{ inputs.max_users }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          mkdir -p out
+          ulimit -n 65535 || true
+          set +e
+          k6 run --summary-export out/summary.json entque/load.js > out/k6.log 2>&1
+          CODE=$?
+          set -e
+          grep -E 'made|deleted|level=error' out/k6.log | head -20 || true
+          tail -n 30 out/k6.log
+          echo "k6 exit $CODE (99 = stopped itself at a limit)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: 'entque-shard-${{ matrix.shard }}', path: out/ }
+
+  report:
+    needs: load
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { pattern: 'entque-shard-*', path: results }
+      - name: Join shards
+        env: { MAX_USERS: '${{ inputs.max_users }}' }
+        run: node entque/report.mjs results
