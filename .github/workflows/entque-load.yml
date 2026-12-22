@@ -1,6 +1,6 @@
 # EntQue step-up load test (separate from GTex: no GTex server, test, account or secret is used).
 # Run by hand: Actions > "EntQue load (step-up)" > Run workflow.
-# Steps 1k → 2.5k → 5k → 10k → 20k → 35k → 50k users against EntQue's live Supabase, split across shards,
+# Steps 100 → 250 → 500 → 750 → 1k → 1.5k → 2.5k → 5k → 10k → 20k → 35k → 50k users against EntQue's live Supabase, split across shards,
 # stopping by itself when over 2% of requests fail or the slowest 5% take over 3 s. No video is downloaded.
 # The public Supabase key is read from the EntQue admin site (the same key the app ships with); nothing secret is needed.
 # Each shard makes 5 guest test accounts and deletes them at the end. Anything left: EntQue repo > Actions > Load test > cleanup.
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       max_users: { description: 'Stop the steps at this many users (max 50000)', default: '50000' }
-      shards: { description: 'Machines to split users across (1-20)', default: '20' }
+      shards: { description: 'Machines to split users across (1-16)', default: '16' }
 
 permissions:
   contents: read
@@ -29,17 +29,19 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       shards: ${{ steps.p.outputs.shards }}
+      start_at: ${{ steps.p.outputs.start_at }}
     steps:
       - id: p
         env: { N_IN: '${{ inputs.shards }}' }
         run: |
-          N=$(( N_IN < 1 ? 1 : (N_IN > 20 ? 20 : N_IN) ))
+          N=$(( N_IN < 1 ? 1 : (N_IN > 16 ? 16 : N_IN) ))
+          echo "start_at=$(( $(date +%s) + 180 ))" >> "$GITHUB_OUTPUT"
           echo "shards=$(node -e "console.log(JSON.stringify([...Array($N).keys()]))")" >> "$GITHUB_OUTPUT"
 
   load:
     needs: plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -49,9 +51,9 @@ jobs:
       - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1
       - name: Read the app's public Supabase key from the EntQue admin site
         run: |
-          JS=$(curl -fsS "$ADMIN_SITE/" | grep -o '/assets/[^"]*\.js' | head -1)
+          for TRY in 1 2 3 4 5; do JS=$(curl -fsS --retry 3 "$ADMIN_SITE/" | grep -o '/assets/[^"]*\.js' | head -1) && [ -n "$JS" ] && break; sleep 5; done
           KEY=""
-          for T in $(curl -fsS "$ADMIN_SITE$JS" | grep -o 'eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*' | sort -u); do
+          for T in $(curl -fsS --retry 3 "$ADMIN_SITE$JS" | grep -o 'eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*' | sort -u); do
             P=$(echo "$T" | cut -d. -f2 | tr '_-' '/+'); while [ $(( ${#P} % 4 )) -ne 0 ]; do P="$P="; done
             if echo "$P" | base64 -d 2>/dev/null | jq -e '.role == "anon" and .ref == "saxfotgynzlxexypzyzc"' >/dev/null 2>&1; then KEY="$T"; fi
           done
@@ -66,6 +68,7 @@ jobs:
           SHARDS: ${{ strategy.job-total }}
           MAX_USERS: ${{ inputs.max_users }}
           RUN_ID: ${{ github.run_id }}
+          START_AT: ${{ needs.plan.outputs.start_at }}
         run: |
           mkdir -p out
           ulimit -n 65535 || true
